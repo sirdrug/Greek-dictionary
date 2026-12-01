@@ -1792,7 +1792,11 @@ examBox.addEventListener('click', ev => {
 function poolProgress(pool){
   const layout=(pool&&Array.isArray(pool.layout))?pool.layout:[];
   const blocks=(pool&&pool.blocks&&typeof pool.blocks==='object')?pool.blocks:{};
-  const least=(pool&&typeof pool.pool_min==='number'&&pool.pool_min>0)?pool.pool_min:0;
+  // ПОРОГА НЕТ — ЗНАЧИТ ЕГО НЕТ, А НЕ НОЛЬ. Находка test-1 на живом запасе:
+  // страница напечатала человеку «39 из 0 · 65 из 0» — число там, где
+  // измерения нет, и «из 0» читается как «порог ноль, всё готово». Поле
+  // `pool_min` пишет служба, и у запаса, собранного иначе, его может не быть.
+  const least=(pool&&typeof pool.pool_min==='number'&&pool.pool_min>0)?pool.pool_min:null;
   const rows=layout.map(p=>{
     const got=Array.isArray(blocks[p.kind])?blocks[p.kind]:[];
     // У диалогов в лист идут ВОПРОСЫ, а не блоки, и раскладка это говорит
@@ -1803,19 +1807,29 @@ function poolProgress(pool){
   });
   const total=rows.reduce((n,r)=>n+r.have,0);
   let state='открыт';
-  if(!layout.length||!least) state='нечем судить';
+  if(!layout.length) state='нечем судить';
+  else if(least===null) state='минимум не назван';
   else if(!total) state='нет';
   else if(rows.some(r=>r.have<r.need)) state='собирается';
+  // СТРОКА БЕЗ ПОРОГА НЕ ПРИТВОРЯЕТСЯ СТРОКОЙ С ПОРОГОМ: ни одного «из N»,
+  // пока минимум не назван. Набранное при этом говорится — человек видит, что
+  // блоки есть, и видит, что судить о готовности нечем.
   return {state:state,rows:rows,
-          words:rows.map(r=>r.name+' '+r.have+' из '+r.need).join(' · ')};
+          words:(least===null)?rows.map(r=>r.name+' '+r.have).join(' · ')
+                              :rows.map(r=>r.name+' '+r.have+' из '+r.need).join(' · ')};
 }
 // ВИД СОСТОЯНИЯ — ОТДЕЛЬНО ОТ ЕГО СЧЁТА: строку собирает чистая функция, и её
 // же проверяет прибор.
 function poolProgressHTML(pool){
   const p=poolProgress(pool);
   if(p.state==='нечем судить')
-    return '<div class="e"><b>Экзамен</b> — запас есть, но без раскладки и порога:'+
-           ' судить о готовности нечем. Это беда службы, не ваша.</div>';
+    return '<div class="e"><b>Экзамен</b> — запас есть, но без раскладки:'+
+           ' собирать лист нечем. Это беда службы, не ваша.</div>';
+  if(p.state==='минимум не назван')
+    return '<div class="e"><b>Экзамен</b> — блоки есть ('+esc(p.words)+'), но'+
+           ' минимум не назван: сколько нужно каждого, запишет служба при'+
+           ' следующем пополнении. Пока судить о готовности нечем — и порога'+
+           ' здесь нет, чтобы не выдумывать число. Это беда службы, не ваша.</div>';
   if(p.state==='нет')
     return '<div class="e"><b>Экзамен собирается.</b> Пока пусто: блоки появятся,'+
            ' когда в документе будет новый урок — служба соберёт их сама.</div>';
