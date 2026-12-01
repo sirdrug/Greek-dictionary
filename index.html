@@ -1687,10 +1687,15 @@ globalThis.exam = { slots: examSlots, score: examScore, left: examLeft, clock: e
                     places: examPlaces };
 
 // ──────── DOM: состояние названо полями, и каждое отвечает за своё
-let examState = { sheet: null, answers: {}, started: 0, done: false,
+let examState = { sheet: null, pool: null, progress: '', answers: {}, started: 0, done: false,
                   left: '', gap: '', tick: 0, seed: 0 };
 function examRender(){
-  if(!examState.sheet) return;
+  // ПУСТОТА БЕЗ ПРИЧИНЫ — БЕДА, И ЭТО ОТДЕЛЬНАЯ ВЕТКА (наряд pm 11.11): листа
+  // нет, но про запас есть что сказать — говорим словами, а не молчим.
+  if(!examState.sheet){
+    if(examState.progress){ examBox.innerHTML = examState.progress; return; }
+    return;
+  }
   const show = examState.done;
   const secs = examLeft(examState.started, Date.now(), examState.sheet.minutes);
   const head = '<div class="extimer' + (secs <= 60 && !examState.done ? ' exlow' : '') + '">'
@@ -1714,6 +1719,9 @@ function examFinish(){
   examRender();
 }
 function examStart(){
+  // БЕЗ ЛИСТА ЭКЗАМЕН НЕ НАЧИНАЕТСЯ, А ВКЛАДКА ГОВОРИТ ПРО ЗАПАС: таймер и
+  // зерно попытки тут незачем, а `examState.sheet.minutes` в таймере упал бы.
+  if(!examState.sheet){ examRender(); return; }
   examState.answers = {};
   examState.done = false;
   examState.left = '';
@@ -1770,6 +1778,53 @@ examBox.addEventListener('click', ev => {
     examRender();
   }
 });
+// СОСТОЯНИЕ ЗАПАСА — СЛОВАМИ, И ЧИСЛА БЕРУТСЯ ИЗ САМОГО ЗАПАСА.
+//
+// Наряд pm (11.11) по живому прогону test-1: после первого пополнения в запасе
+// по 10 блоков рода, минимум 30 — и экзамен откроется не с первого круга. Без
+// этих слов человек видит вкладку без экзамена и не знает, ждать ему или мы
+// сломались. Та же беда, что была у тренажёра: пустота без причины.
+//
+// ТРИ СОСТОЯНИЯ РАЗВЕДЕНЫ, как у тренажёра: «запаса ещё нет» · «собирается» ·
+// «открыт». Ни порога, ни имён родов здесь НЕ ВПИСАНО: и минимум (`pool_min`),
+// и имена (`layout[].name_ru`) едут в самом запасе — у читателя своего перечня
+// быть не должно.
+function poolProgress(pool){
+  const layout=(pool&&Array.isArray(pool.layout))?pool.layout:[];
+  const blocks=(pool&&pool.blocks&&typeof pool.blocks==='object')?pool.blocks:{};
+  const least=(pool&&typeof pool.pool_min==='number'&&pool.pool_min>0)?pool.pool_min:0;
+  const rows=layout.map(p=>{
+    const got=Array.isArray(blocks[p.kind])?blocks[p.kind]:[];
+    // У диалогов в лист идут ВОПРОСЫ, а не блоки, и раскладка это говорит
+    // полем `questions`: считаем тем, чем лист просит.
+    const have=p.questions?got.reduce((n,b)=>n+((b&&Array.isArray(b.questions))?b.questions.length:0),0)
+                          :got.length;
+    return {kind:p.kind,name:p.name_ru||p.kind,have:have,need:least};
+  });
+  const total=rows.reduce((n,r)=>n+r.have,0);
+  let state='открыт';
+  if(!layout.length||!least) state='нечем судить';
+  else if(!total) state='нет';
+  else if(rows.some(r=>r.have<r.need)) state='собирается';
+  return {state:state,rows:rows,
+          words:rows.map(r=>r.name+' '+r.have+' из '+r.need).join(' · ')};
+}
+// ВИД СОСТОЯНИЯ — ОТДЕЛЬНО ОТ ЕГО СЧЁТА: строку собирает чистая функция, и её
+// же проверяет прибор.
+function poolProgressHTML(pool){
+  const p=poolProgress(pool);
+  if(p.state==='нечем судить')
+    return '<div class="e"><b>Экзамен</b> — запас есть, но без раскладки и порога:'+
+           ' судить о готовности нечем. Это беда службы, не ваша.</div>';
+  if(p.state==='нет')
+    return '<div class="e"><b>Экзамен собирается.</b> Пока пусто: блоки появятся,'+
+           ' когда в документе будет новый урок — служба соберёт их сама.</div>';
+  if(p.state==='собирается')
+    return '<div class="e"><b>Экзамен собирается:</b> '+esc(p.words)+
+           '.<div class="tr">Он откроется, когда каждого станет не меньше '+
+           p.rows[0].need+'. Это несколько заходов службы, а не ошибка.</div></div>';
+  return '';
+}
 // ЛИСТ БЕРЁТСЯ РЯДОМ С СТРАНИЦЕЙ, КАК dict.json. Нет листа или он не разобрался —
 // вкладки нет вовсе, и это названная ветка, а не пустой экран.
 fetch('exam_reading.json?' + Date.now()).then(r => {
@@ -1779,6 +1834,25 @@ fetch('exam_reading.json?' + Date.now()).then(r => {
   if(!sheet || !Array.isArray(sheet.parts) || !sheet.parts.length) return;
   examState.sheet = sheet;
   tabExam.hidden = false;
+}).catch(() => {});
+// ЗАПАС БЕРЁТСЯ СВОИМ ЗАПРОСОМ, РЯДОМ С ЛИСТОМ: он и есть то, из чего экзамен
+// будет собираться. Пока запас ниже минимума, вкладка ОТКРЫТА и говорит, чего
+// и сколько набрано, — вместо пустого экрана.
+//
+// Нет файла запаса — вкладка ведёт себя как прежде (её показывает готовый
+// лист). Это названная ветка: о запасе, которого нет, сказать нечего.
+fetch('exam_pool.json?' + Date.now()).then(r => {
+  if(!r.ok) return null;
+  return r.text().then(t => { try { return JSON.parse(t); } catch(e){ return null; } });
+}).then(pool => {
+  if(!pool) return;
+  examState.pool = pool;
+  const p = poolProgress(pool);
+  if(p.state === 'открыт') { tabExam.hidden = false; return; }
+  // СОБИРАЕТСЯ ИЛИ ПУСТ — ВКЛАДКА ВСЁ РАВНО ЕСТЬ, и в ней причина словами.
+  tabExam.hidden = false;
+  examState.progress = poolProgressHTML(pool);
+  if(!document.getElementById('exam').hidden) examRender();
 }).catch(() => {});
 
 q.addEventListener('input',()=>render(q.value));
