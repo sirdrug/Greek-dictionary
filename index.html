@@ -1688,12 +1688,23 @@ globalThis.exam = { slots: examSlots, score: examScore, left: examLeft, clock: e
 
 // ──────── DOM: состояние названо полями, и каждое отвечает за своё
 let examState = { sheet: null, pool: null, progress: '', answers: {}, started: 0, done: false,
-                  left: '', gap: '', tick: 0, seed: 0 };
+                  left: '', gap: '', tick: 0, seed: 0,
+                  // ЗАУЧЕННЫЙ лист и СОБРАННЫЙ — разные вещи, и человек вправе
+                  // знать, какой у него сейчас: по заученному тренируется
+                  // память, а не язык.
+                  learned: null, source: '', buildWhy: '', poolNote: '' };
 function examRender(){
   // ПУСТОТА БЕЗ ПРИЧИНЫ — БЕДА, И ЭТО ОТДЕЛЬНАЯ ВЕТКА (наряд pm 11.11): листа
   // нет, но про запас есть что сказать — говорим словами, а не молчим.
   if(!examState.sheet){
-    if(examState.progress){ examBox.innerHTML = examState.progress; return; }
+    // ПУСТОГО ЭКРАНА ПРИ ОТКРЫТОЙ ВКЛАДКЕ НЕ БЫВАЕТ. Поймано своим прибором
+    // (01.12): запас порчен, заученного листа нет — вкладка открывалась (нам
+    // ЕСТЬ что сказать), а в ней не было ни строки. Говорим обе вещи: и про
+    // запас, и про то, почему листа нет.
+    const words = examState.progress + examSourceHTML();
+    examBox.innerHTML = words ||
+      '<div class="e"><b>Экзамен</b> — ни листа, ни запаса рядом со страницей. ' +
+      'Это беда службы, не ваша.</div>';
     return;
   }
   const show = examState.done;
@@ -1704,7 +1715,7 @@ function examRender(){
     + (examState.done ? '<button class="exbtn" data-exam="again">Заново</button>'
        : '<button class="exbtn" data-exam="finish">Закончить</button>') + '</div>';
   const active = examState.left || examState.gap;
-  examBox.innerHTML = head
+  examBox.innerHTML = head + examSourceHTML()
     + (examState.done ? examScoreHTML(examState.sheet, examState.answers) : '')
     + examSheetHTML(examState.sheet, examState.answers, show, active, examState.seed);
   const slots = examSlots(examState.sheet);
@@ -1713,12 +1724,46 @@ function examRender(){
     + ' · μονάδες ' + examState.sheet.units + ' · порог ' + examState.sheet.pass_units
     + '. Незаполненное по истечении времени считается неверным.';
 }
+// examSourceHTML — ОТКУДА ЭТОТ ЛИСТ, СЛОВАМИ. Человек вправе знать, что перед
+// ним: собранный из запаса лист (новый на каждое открытие) или заученный —
+// один и тот же, по которому тренируется память, а не язык. И если новый
+// собрать не вышло, причина стоит здесь же, а не только в журнале.
+function examSourceHTML(){
+  const bits = [];
+  if(examState.source === 'собран')
+    bits.push('Лист собран из запаса при этом открытии — следующий будет другим.');
+  if(examState.source === 'заученный')
+    bits.push('Лист ЗАУЧЕННЫЙ: он один и тот же при каждом открытии, '
+              + 'и по нему тренируется память, а не язык.');
+  if(examState.buildWhy) bits.push('Новый собрать не вышло: ' + examState.buildWhy + '.');
+  if(examState.poolNote) bits.push(examState.poolNote);
+  if(!bits.length) return '';
+  return '<div class="tr">' + esc(bits.join(' ')) + '</div>';
+}
 function examFinish(){
   examState.done = true;
   if(examState.tick){ clearInterval(examState.tick); examState.tick = 0; }
   examRender();
 }
 function examStart(){
+  // ЗЕРНО ПОПЫТКИ БЕРЁТСЯ ПЕРВЫМ: из него и СБОРКА листа, и порядок показа.
+  // Одно число на попытку — значит внутри попытки ничего не шевелится, а две
+  // попытки получают разные листы.
+  const seed = ((Date.now() ^ Math.floor(Math.random() * 4294967296)) >>> 0) || 1;
+  // ЛИСТ СОБИРАЕТСЯ ЗАНОВО НА КАЖДОЕ ОТКРЫТИЕ — в этом и было обещание
+  // человеку: «научиться проходить экзамен, а не тыркать по заученным фразам».
+  // Не собралось — говорим причину и отдаём ЗАУЧЕННЫЙ лист, называя его
+  // заученным: молча подменять новый лист старым значит обещать новизну,
+  // которой нет.
+  examState.buildWhy = '';
+  if(examState.pool){
+    const built = examAssemble(examState.pool, seed, examState.learned);
+    if(built.sheet){ examState.sheet = built.sheet; examState.source = 'собран'; }
+    else { examState.buildWhy = built.why; }
+  }
+  if(!examState.sheet || examState.source !== 'собран'){
+    if(examState.learned){ examState.sheet = examState.learned; examState.source = 'заученный'; }
+  }
   // БЕЗ ЛИСТА ЭКЗАМЕН НЕ НАЧИНАЕТСЯ, А ВКЛАДКА ГОВОРИТ ПРО ЗАПАС: таймер и
   // зерно попытки тут незачем, а `examState.sheet.minutes` в таймере упал бы.
   if(!examState.sheet){ examRender(); return; }
@@ -1727,9 +1772,9 @@ function examStart(){
   examState.left = '';
   examState.gap = '';
   examState.started = Date.now();
-  // ЗЕРНО ПОПЫТКИ БЕРЁТСЯ ОДИН РАЗ, В НАЧАЛЕ: внутри попытки порядок не
-  // шевелится, между попытками — меняется.
-  examState.seed = ((Date.now() ^ Math.floor(Math.random() * 4294967296)) >>> 0) || 1;
+  // ЗЕРНО ПОПЫТКИ — ТО ЖЕ, ЧТО У СБОРКИ: одно число на попытку, иначе лист и
+  // порядок его показа брались бы из двух разных источников случайности.
+  examState.seed = seed;
   if(examState.tick) clearInterval(examState.tick);
   // ТАЙМЕР ВИДЕН ВСЁ ВРЕМЯ и САМ заканчивает экзамен: иначе «незаполненное
   // считается неверным» зависело бы от того, нажмёт ли человек кнопку.
@@ -1839,35 +1884,301 @@ function poolProgressHTML(pool){
            p.rows[0].need+'. Это несколько заходов службы, а не ошибка.</div></div>';
   return '';
 }
-// ЛИСТ БЕРЁТСЯ РЯДОМ С СТРАНИЦЕЙ, КАК dict.json. Нет листа или он не разобрался —
-// вкладки нет вовсе, и это названная ветка, а не пустой экран.
-fetch('exam_reading.json?' + Date.now()).then(r => {
-  if(!r.ok) return null;
-  return r.text().then(t => { try { return JSON.parse(t); } catch(e){ return null; } });
-}).then(sheet => {
-  if(!sheet || !Array.isArray(sheet.parts) || !sheet.parts.length) return;
-  examState.sheet = sheet;
-  tabExam.hidden = false;
-}).catch(() => {});
-// ЗАПАС БЕРЁТСЯ СВОИМ ЗАПРОСОМ, РЯДОМ С ЛИСТОМ: он и есть то, из чего экзамен
-// будет собираться. Пока запас ниже минимума, вкладка ОТКРЫТА и говорит, чего
-// и сколько набрано, — вместо пустого экрана.
+// ───────────────────────────────────────────────────────────────────────────
+// СБОРКА ЛИСТА НА СТРАНИЦЕ: лист собирается ИЗ ЗАПАСА при КАЖДОМ открытии.
 //
-// Нет файла запаса — вкладка ведёт себя как прежде (её показывает готовый
-// лист). Это названная ветка: о запасе, которого нет, сказать нечего.
-fetch('exam_pool.json?' + Date.now()).then(r => {
-  if(!r.ok) return null;
-  return r.text().then(t => { try { return JSON.parse(t); } catch(e){ return null; } });
-}).then(pool => {
-  if(!pool) return;
-  examState.pool = pool;
-  const p = poolProgress(pool);
-  if(p.state === 'открыт') { tabExam.hidden = false; return; }
-  // СОБИРАЕТСЯ ИЛИ ПУСТ — ВКЛАДКА ВСЁ РАВНО ЕСТЬ, и в ней причина словами.
-  tabExam.hidden = false;
-  examState.progress = poolProgressHTML(pool);
+// Слова человека (07.11, через pm): «идея в том, чтобы научиться проходить
+// экзамен, а не тыркать по заученным фразам». Один готовый лист этому прямо
+// противоречит: его выучивают — и страница до сих пор показывала ровно его.
+// Запас уже собирается службой, бот уже умеет собирать из него лист; у
+// страницы сборщика не было ВОВСЕ, и обещание человеку держалось на том, что
+// он не заметит.
+//
+// ЧИСЛА РАСКЛАДКИ БЕРУТСЯ ТОЛЬКО ИЗ ЗАПАСА (`pool.layout`), и своего
+// умолчания у страницы НЕТ: нет раскладки — нет сборки, причина названа
+// словами. Умолчание у двух читателей (бот на Go, страница на JS) и есть
+// второй носитель одного договора, а они расходятся молча.
+//
+// ЧЕГО ЭТО НЕ РЕШАЕТ, И ЭТО НАЗВАНО ВСЛУХ: одним носителем становятся ЧИСЛА,
+// а не поведение. Как тянуть блоки и как разводить порядок — у бота на Go, у
+// страницы здесь, и держится это МЕРАМИ: прибор `exam_assemble_probe.js`
+// сверяет СВОЙСТВА листа страницы со свойствами листа бота на одном и том же
+// запасе.
+function examRand(seed){
+  // Свой генератор, а не Math.random: прибору нужна повторяемость, человеку —
+  // разница между попытками. Зерно попытки даёт и то, и другое.
+  let a = (seed >>> 0) || 1;
+  return function(){
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function examPerm(n, rnd){
+  const a = [];
+  for(let i = 0; i < n; i++) a.push(i);
+  for(let i = n - 1; i > 0; i--){
+    const j = Math.floor(rnd() * (i + 1));
+    const t = a[i]; a[i] = a[j]; a[j] = t;
+  }
+  return a;
+}
+// examNeedBlocks — сколько блоков брать по раскладке части. Ровно та же мера,
+// что у бота (`blocksNeeded`), включая проверку СЛОВА числом: «до 7 вопросов»
+// обязано назвать то же число, что дают `example` + `units`. Слову здесь не
+// верят — его сверяют, потому что два имени одного числа у нас расходились.
+function examNeedBlocks(lp){
+  const need = (lp.example || 0) + (lp.units || 0);
+  if(lp.blocks === null || lp.blocks === undefined) return { need: 0 };
+  if(typeof lp.blocks === 'number') return { need: lp.blocks };
+  if(typeof lp.blocks === 'string'){
+    const digits = lp.blocks.replace(/[^0-9]/g, '');
+    if(!digits) return { why: 'часть ' + lp.part + ': в раскладке блоков сказано «' + lp.blocks + '» — числа там нет' };
+    const said = parseInt(digits, 10);
+    if(said !== need)
+      return { why: 'часть ' + lp.part + ': раскладка говорит «' + lp.blocks + '», а по числам нужно '
+                    + need + ' вопросов (пример ' + (lp.example || 0) + ' + в счёт ' + (lp.units || 0) + ')' };
+    if(typeof lp.questions === 'number' && lp.questions !== said)
+      return { why: 'часть ' + lp.part + ': слово обещает ' + said + ', а поле questions — ' + lp.questions };
+    return { need: 0 };
+  }
+  return { why: 'часть ' + lp.part + ': блоков «' + String(lp.blocks) + '» — такого вида в договоре нет' };
+}
+// examRubric — УКАЗАНИЯ К ЧАСТИ. В запасе их нет (замер 01.12: у блоков только
+// содержимое), и выдумывать их на странице нельзя: это был бы текст в коде,
+// который разойдётся с ботом и с бумагой. Поэтому три названных источника, и
+// третий говорит о себе:
+//   1. раскладка запаса (`rubric_el`/`rubric_ru`) — если служба их туда положит;
+//   2. ЗАУЧЕННЫЙ лист рядом со страницей — часть того же рода (это ФАЙЛ, а не
+//      выдумка, и он выложен вместе со страницей);
+//   3. ничего — тогда часть прямо говорит «указаний к этой части нет».
+function examRubric(lp, learned){
+  if(lp && (lp.rubric_el || lp.rubric_ru))
+    return { el: lp.rubric_el || '', ru: lp.rubric_ru || '', from: 'запас' };
+  const parts = (learned && Array.isArray(learned.parts)) ? learned.parts : [];
+  for(const p of parts)
+    if(p && p.kind === lp.kind && (p.rubric_el || p.rubric_ru))
+      return { el: p.rubric_el || '', ru: p.rubric_ru || '', from: 'заученный лист' };
+  return { el: '', ru: '', from: 'нет' };
+}
+// examSheetFaults — ФОРМА ЛИСТА ОДНИМ НОСИТЕЛЕМ. Та же мера, что у бота
+// (`checkExamSheetForm`): четыре части в своём порядке, у каждой вопросов
+// ровно столько, сколько баллов обещано, у выбора четыре РАЗНЫХ варианта, у
+// каждого вопроса выводим источник (иначе разбор назовёт не все ошибки), сумма
+// баллов сходится с конвертом, порог и время осмысленны.
+function examSheetFaults(sheet){
+  const want = ['truefalse', 'match', 'choice', 'gaps'];
+  if(!sheet || !Array.isArray(sheet.parts))
+    return 'листа нет или в нём нет частей';
+  if(sheet.parts.length !== want.length)
+    return 'частей в листе ' + sheet.parts.length + ', а наряд знает ' + want.length;
+  let sum = 0;
+  for(let i = 0; i < sheet.parts.length; i++){
+    const p = sheet.parts[i];
+    if(p.kind !== want[i]) return 'часть ' + (i + 1) + ' рода «' + p.kind + '», а по наряду «' + want[i] + '»';
+    const items = Array.isArray(p.items) ? p.items : [];
+    if(items.length !== p.units)
+      return 'часть ' + (i + 1) + ': вопросов ' + items.length + ', а баллов обещано ' + p.units;
+    if(p.kind === 'choice')
+      for(const it of items){
+        const opts = Array.isArray(it.options) ? it.options : [];
+        if(opts.length !== 4)
+          return 'часть ' + (i + 1) + ', вопрос ' + it.id + ': вариантов ' + opts.length + ', а кнопок 4';
+        if(new Set(opts).size !== opts.length)
+          return 'часть ' + (i + 1) + ', вопрос ' + it.id + ': варианты повторяются';
+      }
+    const texts = Array.isArray(p.texts) ? p.texts : [];
+    for(const it of items){
+      const own = it.text_id ? texts.some(t => t.id === it.text_id) : false;
+      const one = texts.length === 1 || typeof p.text === 'string';
+      if(!own && !one)
+        return 'часть ' + (i + 1) + ', вопрос ' + it.id + ': источник назвать нечем — '
+               + 'ни своего текста, ни единственного текста части';
+    }
+    sum += p.units;
+  }
+  if(sheet.units !== sum) return 'баллов в листе обещано ' + sheet.units + ', а по частям выходит ' + sum;
+  if(!(sheet.pass_units > 0) || sheet.pass_units > sheet.units)
+    return 'порог ' + sheet.pass_units + ' при ' + sheet.units + ' баллах — такого экзамена не бывает';
+  if(!(sheet.minutes > 0)) return 'времени в листе ' + sheet.minutes + ' минут';
+  return '';
+}
+// examAssemble — ЛИСТ ИЗ ЗАПАСА. Возвращает `{sheet}` либо `{why}`: отказ со
+// названной причиной, а не пустой лист. Пустой лист человек прочёл бы как
+// «экзамена нет», то есть как ложь про запас.
+function examAssemble(pool, seed, learned){
+  if(!pool || typeof pool !== 'object') return { why: 'запаса нет' };
+  if(!Array.isArray(pool.layout) || !pool.layout.length)
+    return { why: 'в запасе нет раскладки — собирать лист нечем' };
+  const blocks = (pool.blocks && typeof pool.blocks === 'object') ? pool.blocks : {};
+  const rnd = examRand(seed);
+  const sheet = {
+    level: pool.level, skill: pool.skill, minutes: pool.minutes,
+    units: pool.units, pass_units: pool.pass_units,
+    made_by: 'сборка страницы', made_at: new Date().toISOString().slice(0, 19).replace('T', ' '),
+    made_from: { pool: (pool.made_from && pool.made_from.dict) || '', seed: (seed >>> 0) },
+    parts: []
+  };
+  for(const lp of pool.layout){
+    const n = examNeedBlocks(lp);
+    if(n.why) return { why: n.why };
+    let need = n.need;
+    const r = examRubric(lp, learned);
+    const part = { n: lp.part, kind: lp.kind, units: lp.units || 0,
+                   rubric_el: r.el, rubric_ru: r.ru, rubric_from: r.from, texts: [], items: [] };
+    const have = Array.isArray(blocks[lp.kind]) ? blocks[lp.kind] : [];
+    if(lp.kind === 'truefalse'){
+      if(!need) need = (lp.example || 0) + (lp.units || 0);
+      if(have.length < need)
+        return { why: 'часть ' + lp.part + ': блоков truefalse ' + have.length + ', а нужно ' + need };
+      const pick = examPerm(have.length, rnd).slice(0, need);
+      pick.forEach((bi, k) => {
+        const b = have[bi];
+        const it = { id: k + 1, text_id: b.id, claim: b.claim, answer: !!b.answer };
+        if(k < (lp.example || 0)){ part.example = { text_id: b.id, claim: b.claim, answer: !!b.answer }; return; }
+        part.texts.push({ id: b.id, body: b.text });
+        part.items.push(it);
+      });
+    } else if(lp.kind === 'match'){
+      const fit = have.filter(b => Array.isArray(b.pairs) && b.pairs.length >= (lp.example || 0) + (lp.units || 0)
+                              && Array.isArray(b.extra_right) && b.extra_right.length >= (lp.extra || 0));
+      if(!fit.length)
+        return { why: 'часть ' + lp.part + ': блоков match с ' + ((lp.example || 0) + (lp.units || 0))
+                      + ' парами и ' + (lp.extra || 0) + ' лишними концовками нет' };
+      const b = fit[Math.floor(rnd() * fit.length)];
+      part.texts = [{ id: b.id, body: b.letter }];
+      examPerm(b.pairs.length, rnd).forEach((pi, k) => {
+        const pr = b.pairs[pi];
+        if(k < (lp.example || 0)){ part.example = { left: pr.left, right: pr.right }; return; }
+        if(part.items.length >= (lp.units || 0)) return;
+        part.items.push({ id: part.items.length + 1, left: pr.left, right: pr.right });
+      });
+      part.extra_right = b.extra_right.slice(0, lp.extra || 0);
+    } else if(lp.kind === 'choice'){
+      let order = examPerm(have.length, rnd);
+      if(need > 0) order = order.slice(0, need);
+      let taken = 0;
+      const want = (lp.example || 0) + (lp.units || 0);
+      for(const bi of order){
+        if(taken >= want) break;
+        const b = have[bi];
+        const qs = Array.isArray(b.questions) ? b.questions : [];
+        let used = false;
+        for(const q of qs){
+          if(taken >= want) break;
+          const it = { id: taken + 1, text_id: b.id, q: q.q,
+                       options: Array.isArray(q.options) ? q.options.slice() : [], answer: q.answer };
+          taken++;
+          if(!part.example && (lp.example || 0) > 0){ part.example = { q: it.q, options: it.options, answer: it.answer }; continue; }
+          if(!used){ part.texts.push({ id: b.id, body: b.dialogue }); used = true; }
+          part.items.push(it);
+        }
+      }
+      if(part.items.length < (lp.units || 0))
+        return { why: 'часть ' + lp.part + ': вопросов choice набралось ' + part.items.length
+                      + ', а нужно ' + (lp.units || 0) };
+    } else if(lp.kind === 'gaps'){
+      const fit = have.filter(b => Array.isArray(b.words) && b.words.length >= (lp.example || 0) + (lp.units || 0)
+                              && Array.isArray(b.extra_words) && b.extra_words.length >= (lp.extra || 0));
+      if(!fit.length)
+        return { why: 'часть ' + lp.part + ': блоков gaps с ' + ((lp.example || 0) + (lp.units || 0))
+                      + ' пропусками и ' + (lp.extra || 0) + ' лишними словами нет' };
+      const b = fit[Math.floor(rnd() * fit.length)];
+      part.text = b.text;
+      // Пример — ПЕРВЫЙ пропуск текста, а не случайный: текст читается сверху,
+      // и образец в середине человек ищет глазами (то же решение у бота).
+      const words = b.words.slice().sort((x, y) => (x.gap || 0) - (y.gap || 0));
+      words.forEach((w, k) => {
+        if(k < (lp.example || 0)){ part.example = { gap: w.gap, word: w.word }; return; }
+        if(part.items.length >= (lp.units || 0)) return;
+        part.items.push({ gap: w.gap, word: w.word, id: part.items.length + 1 });
+      });
+      part.extra_words = b.extra_words.slice(0, lp.extra || 0);
+    } else {
+      return { why: 'часть ' + lp.part + ': рода «' + lp.kind + '» сборка не знает' };
+    }
+    sheet.parts.push(part);
+  }
+  const faults = examSheetFaults(sheet);
+  if(faults) return { why: 'собранный лист не прошёл форму: ' + faults };
+  return { sheet: sheet };
+}
+// ───────────────────────────────────────────────────────────────────────────
+// ДВА ФАЙЛА — ОДНА ТОЧКА РЕШЕНИЯ. Прежде лист и запас решали каждый сам:
+// `tabExam.hidden = false` стояло в ДВУХ ответах, и кто из них придёт вторым,
+// решал, что человек увидит. Это гонка, а не порядок: она не падает, она
+// просто иногда показывает другое.
+//
+// Теперь оба запроса сходятся в `examDecide`, и решение принимается ОДИН раз,
+// когда известны ОБА ответа.
+//
+// И У КАЖДОГО ФАЙЛА ТРИ ИСХОДА, А НЕ ДВА (находка pm 01.12): «файла нет» и
+// «файл есть, но не разобрался» — разные беды. Первая ожидаемая (выкладка
+// запаса ещё не слита), вторая наша и срочная: мы выложили человеку порченый
+// запас. Прежде оба давали `null`, тихий выход и пустой `catch` — то есть
+// порча выглядела ровно как отсутствие.
+function examAsk(name){
+  return fetch(name + '?' + Date.now()).then(r => {
+    if(r.status === 404) return { state: 'нет' };
+    if(!r.ok) return { state: 'не спросился', why: 'код ' + r.status };
+    return r.text().then(t => {
+      try { return { state: 'есть', value: JSON.parse(t) }; }
+      catch(e){ return { state: 'не разобрался', why: String(e && e.message || e) }; }
+    });
+  }).catch(e => ({ state: 'не спросился', why: String(e && e.message || e) }));
+  // ПУСТОГО `catch` ЗДЕСЬ НЕТ НАРОЧНО: он молчит именно в своём случае —
+  // когда сеть отвалилась, а человек смотрит на пустую вкладку.
+}
+// examVerdict — ЧТО ПОКАЗАТЬ, СЧИТАЕТСЯ ЧИСТОЙ ФУНКЦИЕЙ, и её же мерит прибор.
+// Она не трогает DOM: решение отдельно от вставки.
+function examVerdict(sheetAns, poolAns){
+  const v = { tab: false, learned: null, pool: null, note: '' };
+  if(sheetAns && sheetAns.state === 'есть') v.learned = sheetAns.value;
+  if(poolAns && poolAns.state === 'есть') v.pool = poolAns.value;
+  // ЧТО СКАЗАНО ПРО ЛИСТ, ЗАВИСИТ ОТ ТОГО, ЕСТЬ ЛИ ОН. Поймано своим прибором
+  // (01.12): при порченом запасе и ОТСУТСТВУЮЩЕМ заученном листе страница
+  // говорила «лист ниже заученный» — то есть обещала лист, которого нет.
+  const fallback = v.learned ? ' Ниже — заученный лист.' : ' Показать нечего: заученного листа рядом тоже нет.';
+  if(poolAns && poolAns.state === 'не разобрался')
+    v.note = 'Запас экзамена есть, но НЕ РАЗОБРАЛСЯ (' + poolAns.why + ') — '
+           + 'это беда службы, не ваша.' + fallback;
+  else if(poolAns && poolAns.state === 'не спросился')
+    v.note = 'Запас экзамена не спросился (' + poolAns.why + ').' + fallback;
+  if(sheetAns && sheetAns.state === 'не разобрался')
+    v.note = (v.note ? v.note + ' ' : '')
+           + 'Заученный лист есть, но НЕ РАЗОБРАЛСЯ (' + sheetAns.why + ').';
+  // «НЕ СПРОСИЛСЯ» — ТОЖЕ НАЗВАННЫЙ ИСХОД, И ЭТО ПОКАЗАЛ СВОЙ ЖЕ ПРИБОР:
+  // таблица решений дала «лист не спросился + запаса нет -> вкладки нет,
+  // словами ничего» — то есть отказ сети выглядел бы ровно как «экзамена не
+  // выкладывали». Та же беда, из-за которой этот заход и начался.
+  else if(sheetAns && sheetAns.state === 'не спросился')
+    v.note = (v.note ? v.note + ' ' : '')
+           + 'Лист экзамена не спросился (' + sheetAns.why + ') — '
+           + 'это не значит, что экзамена нет: мы просто не смогли его взять.';
+  // ВКЛАДКА ЕСТЬ, ЕСЛИ ЕСТЬ ЧЕМ ЕЁ НАПОЛНИТЬ: собираемый запас, заученный лист
+  // или — четвёртый исход — названная причина, по которой ни того, ни другого.
+  const poolSays = v.pool ? poolProgress(v.pool).state : '';
+  v.tab = !!v.learned || !!v.pool || !!v.note;
+  v.progress = (v.pool && poolSays !== 'открыт') ? poolProgressHTML(v.pool) : '';
+  return v;
+}
+Promise.all([examAsk('exam_reading.json'), examAsk('exam_pool.json')]).then(ans => {
+  const v = examVerdict(ans[0], ans[1]);
+  examState.learned = v.learned;
+  examState.pool = v.pool;
+  examState.progress = v.progress;
+  examState.poolNote = v.note;
+  // ЗАУЧЕННЫЙ ЛИСТ — ЗАПАСНОЙ ПУТЬ, А НЕ ГЛАВНЫЙ: он кладётся в `sheet` только
+  // чтобы вкладку можно было открыть до первой сборки; `examStart` на каждом
+  // открытии пробует собрать новый и подменяет его.
+  if(!examState.sheet && v.learned) examState.sheet = v.learned;
+  tabExam.hidden = !v.tab;
+  if(v.note) console.warn('экзамен: ' + v.note);
   if(!document.getElementById('exam').hidden) examRender();
-}).catch(() => {});
+});
+
 
 q.addEventListener('input',()=>render(q.value));
 </script>
