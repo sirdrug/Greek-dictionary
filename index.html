@@ -40,6 +40,7 @@ main{padding:0 14px 40px}
 .end{color:var(--p);font-weight:700}
 .none{color:var(--g);padding:18px 2px}
 .tabs{display:flex;gap:8px;padding:8px 14px 0}
+#routeNote{padding:6px 14px 0}
 .tab{border:1px solid var(--line);background:var(--bg);color:var(--g);
      border-radius:9px;padding:7px 14px;font-size:14px;cursor:pointer}
 .tab.on{color:var(--p);border-color:var(--p);font-weight:700}
@@ -257,6 +258,11 @@ footer{color:var(--g);font-size:12px;padding:14px;border-top:1px solid var(--lin
        того, как лист доехал и разобрался. -->
   <button id="tabExam" class="tab" hidden>Экзамен</button>
 </div>
+<!-- СТРОКА О МАРШРУТЕ: сюда страница говорит СЛОВАМИ, когда ссылка из
+     переписки ведёт в раздел, которого в этой версии нет, — скрытый экзамен
+     или номер урока не этой выкладки. Молча открыть не тот раздел (или не
+     открыть ничего) значило бы оставить человека гадать, дошла ли ссылка. -->
+<div id="routeNote" class="hint" hidden></div>
 <main id="dict"><div id="out"></div></main>
 <main id="trainer" hidden><div id="trainerBox"></div></main>
 <main id="exam" hidden><div id="examBox"></div></main>
@@ -285,6 +291,7 @@ const out=document.getElementById('out'), q=document.getElementById('q'),
       tabExam=document.getElementById('tabExam'),
       examBox=document.getElementById('examBox'),
       examFoot=document.getElementById('examFoot'),
+      routeNote=document.getElementById('routeNote'),
       меня=document.getElementById('self');
 let data=null;
 try{ if(window.Telegram&&Telegram.WebApp){Telegram.WebApp.ready();Telegram.WebApp.expand();} }catch(e){}
@@ -798,6 +805,9 @@ fetch('dict.json?'+Date.now()).then(
             'давно открыта — обновите её; если не поможет, дело в странице, '+
             'а не в словаре.');
       }
+      // МАРШРУТ К УРОКУ ЛОЖИТСЯ ПОСЛЕ ОТРИСОВКИ: до неё разделов на странице
+      // нет, и переходить было бы некуда.
+      pageRouteApply();
     });
   },
   e=>{ say('Не удалось загрузить словарь: файл dict.json не получен ('+(e&&e.message||e)+').'); }
@@ -1211,6 +1221,74 @@ function pageTab(name){
   if(name==='exam'&&!examState.started) examStart();
 }
 function trainerTab(on){ pageTab(on?'trainer':'dict'); }
+// ССЫЛКА ИЗ ПЕРЕПИСКИ — ВТОРАЯ ПОЛОВИНА ОДНОГО ПУТИ (наряд pm 15.12).
+//
+// Первая половина у бота: `t.me/<бот>?start=exam` он встречает карточкой
+// раздела и кнопкой, в адресе которой стоит маршрут ПОСЛЕ РЕШЁТКИ — `#exam`,
+// `#trainer`, `#dict`, `#t=<номер урока>`. Страница читает его и открывает
+// названное; перечень имён — договор с ботом (`bot/deeplink.go`), и страница
+// своих не выдумывает: тем же маршрутом пойдёт экран тем.
+//
+// РЕШЁТКИ НЕТ ИЛИ ОНА НЕЗНАКОМАЯ — ПОВЕДЕНИЕ СЕГОДНЯШНЕЕ, без единой перемены:
+// условие наряда, и оно же бережёт ссылки, уехавшие в переписку раньше.
+function pageRouteFrom(hash){
+  const h=String(hash||'').replace(/^#/,'');
+  if(h==='exam'||h==='trainer'||h==='dict') return {tab:h};
+  const m=/^t=(\d+)$/.exec(h);
+  if(m) return {tab:'dict',lesson:+m[1]};
+  return {};
+}
+// Адрес читается ОСТОРОЖНО: страницу поднимают приборы в node, где `location`
+// нет вовсе, и падение на первой же строке скрыло бы предмет их замера.
+function pageHash(){ try{ return (globalThis.location&&location.hash)||''; }catch(e){ return ''; } }
+// routeLessons — какие номера в этой версии есть, ТОЙ ЖЕ МЕРКОЙ, которой
+// маршрут их ищет: иначе перечень обещал бы не то, что открывается.
+function routeLessons(d){
+  return ((d&&d.sections)||[]).filter(S=>S.num&&+S.num>0)
+    .map(S=>+S.num).sort((a,b)=>a-b).join(', ');
+}
+const pageRoute=pageRouteFrom(pageHash());
+// Маршрут ложится ОДИН РАЗ и только пока человек не распорядился сам: вкладку
+// он мог открыть, пока словарь ещё в пути, и перебить его выбор — то же, что
+// подменить уже прочитанное.
+let routeDone=false, routeTaken=false, examAnswered=false;
+function routeSay(text){ routeNote.textContent=text; routeNote.hidden=false; }
+function pageRouteApply(){
+  if(routeDone||routeTaken||!pageRoute.tab) return;
+  if(pageRoute.tab==='exam'){
+    // ВКЛАДКА ЭКЗАМЕНА БЫВАЕТ СКРЫТА (листа ещё не выложили), и до ответа о
+    // листе «скрыта» значит «неизвестно»: сказать «экзамена нет» о листе,
+    // который в пути, — то же самое враньё, только в другую сторону.
+    if(!examAnswered) return;
+    routeDone=true;
+    if(tabExam.hidden){
+      routeSay('Экзамена в этой версии словарика пока нет — лист ещё не выложили. '+
+               'Открыты «Словарь» и «Тренажёр».');
+      return;
+    }
+    pageTab('exam');
+    return;
+  }
+  if(pageRoute.lesson){
+    if(!data) return;                 // словарь ещё в пути — придём сюда с ним
+    routeDone=true;
+    pageTab('dict');
+    // РАЗДЕЛ ПО НОМЕРУ — ТОТ ЖЕ, ЧТО У БОТА: тот, которому номер достался
+    // (`SectionOfLesson`). Наши разделы из счёта уроков в подвале исключены
+    // (`by_us`), но номер у азбуки есть, и «урок 1» бот открывает ею же: два
+    // ответа на один номер были бы расхождением половин.
+    const i=(data.sections||[]).findIndex(S=>S.num&&+S.num===pageRoute.lesson);
+    if(i<0){
+      routeSay('Урока '+pageRoute.lesson+' в этой версии словарика нет. Есть: '+routeLessons(data));
+      return;
+    }
+    goto(i);
+    return;
+  }
+  routeDone=true;
+  pageTab(pageRoute.tab);
+}
+pageRouteApply();   // словарь и тренажёр открываются сразу, не дожидаясь данных
 // ЖДУЩИЕ ПОДНИМАЮТСЯ ОДНИМ МЕСТОМ, А НЕ КАЖДЫЙ ПО-СВОЕМУ: вкладок, собираемых
 // из словаря, станет больше, и помнить про каждую в обработчике запроса — это
 // второй носитель правила «данные пришли».
@@ -1230,12 +1308,15 @@ trainerBox.addEventListener('click',ev=>{
   const n=ev.target.closest&&ev.target.closest('[data-next]');
   if(n) trainerNext();
 });
-tabDict.addEventListener('click',()=>pageTab('dict'));
-tabTrainer.addEventListener('click',()=>pageTab('trainer'));
-tabExam.addEventListener('click',()=>pageTab('exam'));
+tabDict.addEventListener('click',()=>{routeTaken=true;pageTab('dict');});
+tabTrainer.addEventListener('click',()=>{routeTaken=true;pageTab('trainer');});
+tabExam.addEventListener('click',()=>{routeTaken=true;pageTab('exam');});
 globalThis.trainer.cardHTML=trainerCardHTML;
 globalThis.trainer.arrived=()=>pageDataArrived();
 globalThis.trainer.statsHTML=trainerStatsHTML;
+// Разбор адреса — наружу для прибора: второй носитель правил маршрута разошёлся
+// бы с этим молча.
+globalThis.route={from:pageRouteFrom,lessons:routeLessons};
 
 // ЭКЗАМЕН НА СТРАНИЦЕ: ЧИСТЫЕ ФУНКЦИИ, DOM ТОЛЬКО ВСТАВЛЯЕТ ИХ СТРОКУ.
 //
@@ -2175,6 +2256,10 @@ Promise.all([examAsk('exam_reading.json'), examAsk('exam_pool.json')]).then(ans 
   // открытии пробует собрать новый и подменяет его.
   if(!examState.sheet && v.learned) examState.sheet = v.learned;
   tabExam.hidden = !v.tab;
+  // ОТВЕТ О ЛИСТЕ ПРИШЁЛ — теперь «вкладка скрыта» значит «экзамена нет», а не
+  // «ещё не знаем», и ссылка в экзамен вправе решить свою судьбу.
+  examAnswered = true;
+  pageRouteApply();
   if(v.note) console.warn('экзамен: ' + v.note);
   if(!document.getElementById('exam').hidden) examRender();
 });
