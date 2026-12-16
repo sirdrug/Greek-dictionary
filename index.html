@@ -62,6 +62,22 @@ main{padding:0 14px 40px}
 .back{border:1px solid var(--line);background:var(--bg);color:var(--p);
       border-radius:9px;padding:7px 12px;font-size:14px;cursor:pointer;margin:12px 0 2px}
 .card{padding:14px 2px}
+/* КОЛОДА (заход 2): вид взят у нынешней карточки тренажёра — своей палитры и
+   своих размеров колода не заводит, иначе одна и та же вещь выглядела бы в двух
+   местах по-разному. Стрелок и подсветки здесь нет нарочно (заход 3). */
+.deckgo{border:1px solid var(--p);background:var(--p);color:#fff;border-radius:9px;
+        padding:7px 12px;font-size:14px;cursor:pointer;margin:12px 0 2px 8px}
+.deck{border:1px solid var(--line);border-radius:12px;padding:18px 14px;margin:12px 0 2px;
+      /* ЖЕСТЫ ПРИНАДЛЕЖАТ КАРТОЧКЕ: без `touch-action:none` браузер забрал бы
+         движение вниз себе под прокрутку, и жест «убрать» на телефоне уходил бы
+         в прокрутку страницы. Остальная страница прокручивается как прежде. */
+      touch-action:none;user-select:none;-webkit-user-select:none}
+.deck .ask{font-size:30px;line-height:1.25;margin:2px 0 4px}
+.dtr{color:var(--g);font-size:15px;margin-bottom:2px}
+.dside{color:var(--g);font-size:12px;margin:8px 0 2px;text-transform:uppercase;
+       letter-spacing:.04em}
+.sur{font-size:14px;margin-top:4px;color:var(--d)}
+.dend{font-size:20px;color:var(--p);font-weight:700;margin-bottom:4px}
 .ask{font-size:26px;margin:6px 0 2px}
 .trans{font-size:15px;margin:0 0 6px}
 .full{font-size:13.5px;margin:0 0 8px;color:var(--ours)}
@@ -1298,7 +1314,10 @@ function topicOneHTML(secs,i){
   const S=(secs||[])[i];
   if(!isLesson(S)) return '<div class="none">Такой темы в этой версии нет.</div>';
   const ws=topicWords(S);
+  // ВХОД В КОЛОДУ СТОИТ ЗДЕСЬ, А НЕ НА ПЛИТКЕ: колода собирается из слов ЭТОЙ
+  // темы, и человек сперва видит, что в ней лежит (заход 2, dev-2).
   return '<button class="back" type="button" data-topic="назад">← Все темы</button>'+
+    '<button class="deckgo" type="button" data-deck="пуск">Колода: листать карточками</button>'+
     '<div class="les"><b>'+esc(barText(S))+'</b>'+
     ((S.title_ru||'')?'<span>'+esc(S.title_ru)+'</span>':'')+'</div>'+
     (ws.length?ws.map(e=>entry(e,i)).join('')
@@ -1307,6 +1326,13 @@ function topicOneHTML(secs,i){
 let topicOpened=null;
 function topicsRender(){
   const secs=(data||{}).sections||[];
+  // ТРЕТЬЕ СОСТОЯНИЕ ЭКРАНА — КОЛОДА (заход 2). Стоит ПЕРВЫМ условием и ничего
+  // не переписывает: плитка и список слов остались как были, колода — поверх.
+  if(deck){
+    topicsBox.innerHTML=deckHTML(secs);
+    topicsFoot.textContent=deckFootText();
+    return;
+  }
   topicsBox.innerHTML=(topicOpened===null)?topicsHTML(secs):topicOneHTML(secs,topicOpened);
   const list=topicList(secs);
   topicsFoot.textContent=(topicOpened===null)
@@ -1325,6 +1351,200 @@ topicsBox.addEventListener('click',ev=>{
 });
 globalThis.topics={list:topicList,words:topicWords,html:topicsHTML,one:topicOneHTML,
   render:topicsRender,open:i=>{topicOpened=i;topicsRender();}};
+// ───────────────────────── КОЛОДА КАРТОЧЕК (заход 2 из 3, наряд pm 16.12)
+//
+// Лицо карточки — греческое слово крупно и транскрипция; направление
+// греческое → русский (обратное придёт переключателем ПОЗЖЕ и не здесь).
+//
+// ТРИ ЖЕСТА, И БОЛЬШЕ НИКАКИХ:
+//
+//	вправо «знаю»       карточка переворачивается, на обороте перевод и что
+//	                    есть сверх
+//	влево «не знаю»     перевод ПОКАЗЫВАЕМ (решение pm), карточка уходит в НИЗ
+//	                    колоды и вернётся в этом же заходе
+//	вниз с оборота      карточка уходит: после «знаю» — из колоды совсем,
+//	                    после «не знаю» — в низ колоды
+//
+// «ВНИЗ» — ОДНО ПРАВИЛО С ДВУМЯ КОНЦАМИ, И ЭТО МОЁ ЧТЕНИЕ НАРЯДА. У pm
+// написано «вниз с оборота — уходит совсем» и отдельно «при „не знаю" перевод
+// показываем, ЗАТЕМ карточка уходит в низ». Чтобы «затем» не стало ни таймером
+// (это покачивание, заход 3), ни вторым жестом с тем же именем, оборот всегда
+// закрывается жестом вниз, а КУДА денется карточка — решено ещё жестом на лице.
+// Если pm читал иначе — скажет, место одно.
+//
+// ЧЕГО ЗДЕСЬ НЕТ НАРОЧНО (это заход 3, и он чужой): подсказок, стрелочек,
+// покачивания, подсветки и порогов пути. Под карточкой нет ни одной стрелки;
+// названия жестов стоят СЛОВАМИ В ПОДВАЛЕ, рядом со счётом — иначе жест на
+// телефоне не открывается вовсе, а догадка о нём не входит в задачу человека.
+//
+// СЛОВА БЕРУТСЯ СБОРКОЙ ЭКРАНА ТЕМ (`topicWords` dev-1), своей второй нет:
+// число слов на плитке, в подвале темы и в колоде обязано быть одним числом.
+const DECK_MIN = 40;        // порог жеста в пикселях: меньше — касание, не жест
+// ПЕРЕЧЕНЬ ПОЛЕЙ «СВЕРХ» ОДИН И ЗАКРЫТ (pm, 16.12): множественное со своей
+// транскрипцией, формы как они стоят в заголовке, и синоним. Четвёртого поля
+// здесь не заводить — вместо этого спросить.
+function deckPlural(e){
+  // МНОЖЕСТВЕННОЕ И ЕГО ТРАНСКРИПЦИЯ — ОДНА ВЕЩЬ, А НЕ ДВЕ (условие pm).
+  if(!e||!e.plural) return '';
+  return '<span class="w">'+esc(e.plural)+'</span>'+
+    (e.plural_tr?' <span class="tr">['+esc(e.plural_tr)+']</span>':'');
+}
+function deckForms(e){
+  // ФОРМЫ — КАК ОНИ СТОЯТ В ЗАГОЛОВКЕ СТАТЬИ, одной строкой, без разбивки.
+  //
+  // Три рода у прилагательных стоят прямо в заголовке («φρέσκος, φρέσκια,
+  // φρέσκο»), и на лице карточки они УЖЕ видны: повторять их на обороте значило
+  // бы сказать то же самое дважды. Поэтому строка форм появляется, только если
+  // заголовок их не несёт (у нас это буквы алфавита: «Α α άλφα»).
+  const fs=(e&&e.forms||[]).filter(x=>(x||'').trim());
+  if(!fs.length) return '';
+  const вид=fs.join(' ');
+  if(String(e.w||'').indexOf(вид)>=0) return '';
+  return esc(вид);
+}
+// СИНОНИМ ЛЕЖИТ СЛЕДУЮЩЕЙ СТРОКОЙ, А НЕ ПОЛЕМ ВНУТРИ СЛОВА: в данных `syn` —
+// пометка самой строки-синонима («это то же самое, что выше»), и таких строк у
+// одного слова может быть несколько подряд (урок 13: «πόσο κάνει;» и три его
+// брата). Перевод автора при этом НЕ ДЕЛИМ ни в каком виде — цитируем целиком.
+function deckSyn(S,e){
+  const es=(S&&S.entries)||[], at=es.indexOf(e), out=[];
+  if(at<0) return out;
+  for(let j=at+1;j<es.length;j++){
+    const n=es[j];
+    if(!n||!n.syn) break;
+    const w=String(n.w||'').trim(), tr=String(n.tr||'').trim(), ru=String(n.ru||'').trim();
+    out.push((w?'<span class="w">'+esc(w)+'</span>':'')+
+             (tr?' <span class="tr">['+esc(tr)+']</span>':'')+
+             (ru?(w?' <span class="ru">— '+esc(ru)+'</span>':'<span class="ru">'+esc(ru)+'</span>'):''));
+  }
+  return out;
+}
+// ПЕРЕВОД НА ОБОРОТЕ — ТОТ ЖЕ, ЧТО В СЛОВАРЕ, с цифрой впереди, если она есть:
+// цифру рисует потребитель (`digits` отдельным полем), и расхождение словаря с
+// колодой человек прочитал бы как потерю.
+function deckRu(e){
+  const ru=e&&e.digits?(e.digits+' — '+(e.ru||'')):((e||{}).ru||'');
+  return String(ru||'').trim();
+}
+function deckBuild(secs,i){
+  const S=(secs||[])[i];
+  if(!isLesson(S)) return null;
+  return topicWords(S).map(e=>({e:e, S:S}));
+}
+// СОСТОЯНИЕ КОЛОДЫ — ОДНО МЕСТО: очередь, сторона, как пришли на оборот и счёт.
+// Очередь и есть колода: уйти «совсем» — выйти из очереди, уйти «в низ» —
+// встать в её конец. Второго списка «отложенных» нет, иначе порядок разошёлся
+// бы с тем, что человек видит.
+let deck=null;
+function deckStart(secs,i){
+  const cards=deckBuild(secs,i);
+  deck={i:i, queue:(cards||[]).slice(), всего:(cards||[]).length,
+        side:'лицо', kind:'', верно:0, споткнулись:0, ушло:0, нет:!cards};
+  return deck;
+}
+function deckStop(){ deck=null; }
+// ЖЕСТ РЕШАЕТСЯ ОДНИМ ПРАВИЛОМ, и у него один носитель: палец на телефоне и
+// мышь на столе приходят сюда же, поэтому «жест, а не клик» не значит «только
+// телефон». Доля по модулю: что длиннее — то и направление.
+function deckSwipe(dx,dy){
+  if(!deck) return '';
+  const adx=Math.abs(dx), ady=Math.abs(dy);
+  if(adx<DECK_MIN&&ady<DECK_MIN) return '';   // касание, а не жест
+  return deckGesture(adx>=ady?(dx>0?'вправо':'влево'):(dy>0?'вниз':'вверх'));
+}
+// ЧТО ДЕЛАЕТ КАЖДЫЙ ЖЕСТ — ЗДЕСЬ И БОЛЬШЕ НИГДЕ. Возвращается имя сделанного,
+// а не true: прибору нужно знать, что именно случилось, а «вверх» и жест по
+// пустой колоде обязаны кончаться НИЧЕМ, и это названный исход, а не молчание.
+function deckGesture(g){
+  if(!deck||!deck.queue.length) return '';
+  if(deck.side==='лицо'){
+    if(g==='вправо'){ deck.side='оборот'; deck.kind='знаю'; deck.верно++; return 'переворот'; }
+    if(g==='влево'){ deck.side='оборот'; deck.kind='не знаю'; deck.споткнулись++; return 'переворот'; }
+    return '';   // вниз и вверх с лица не делают ничего: сперва переверните
+  }
+  if(g!=='вниз') return '';
+  const карта=deck.queue.shift();
+  if(deck.kind==='знаю'){ deck.ушло++; }
+  else { deck.queue.push(карта); }       // вернётся в этом же заходе
+  const было=deck.kind;
+  deck.side='лицо'; deck.kind='';
+  return было==='знаю'?'ушла':'в низ колоды';
+}
+function deckCardHTML(карта,side,kind){
+  const e=карта.e, S=карта.S;
+  let h='<div class="card deck" data-deck="карта">';
+  h+='<div class="ask"><span class="w">'+esc(e.w)+'</span></div>';
+  if(e.tr) h+='<div class="dtr">['+esc(e.tr)+']</div>';
+  if(side==='лицо') return h+'</div>';
+  // ОБОРОТ: перевод и что есть сверх. Пометка, КАК мы сюда попали, нужна
+  // человеку: после «не знаю» карточка вернётся, и об этом сказано словами.
+  const ru=deckRu(e);
+  h+='<div class="dside">'+(kind==='знаю'?'знаю':'не знаю')+'</div>';
+  h+='<div class="trans">'+(ru?'— '+esc(ru):'<span class="tr">перевода у этого слова в словаре нет</span>')+'</div>';
+  const pl=deckPlural(e), fs=deckForms(e), syn=deckSyn(S,e);
+  if(pl) h+='<div class="sur">мн. ч.: '+pl+'</div>';
+  if(fs) h+='<div class="sur">формы: '+fs+'</div>';
+  syn.forEach(s=>{ h+='<div class="sur">то же: '+s+'</div>'; });
+  return h+'</div>';
+}
+// ПУСТАЯ ТЕМА НЕ ДАЁТ ПУСТУЮ КОЛОДУ МОЛЧА (зеркало наряда): пустая карточка
+// читается как «слово не загрузилось», а причина другая и она называется.
+function deckHTML(secs){
+  const S=(secs||[])[deck.i];
+  const шапка='<button class="back" type="button" data-deck="назад">← К словам темы</button>'+
+    '<div class="les"><b>'+esc(barText(S||{}))+'</b>'+
+    (((S||{}).title_ru||'')?'<span>'+esc(S.title_ru)+'</span>':'')+'</div>';
+  if(deck.нет) return шапка+'<div class="none">Такой темы в этой версии нет — колоду собирать не из чего.</div>';
+  if(!deck.всего) return шапка+'<div class="none">В этой теме нет слов — только строки документа, и колода из них не собирается.</div>';
+  if(!deck.queue.length) return шапка+'<div class="card"><div class="dend">Колода кончилась.</div>'+
+    '<div class="trans">Слов было: '+deck.всего+' · отвечали верно: '+deck.верно+
+    ' · спотыкались: '+deck.споткнулись+'.</div></div>';
+  return шапка+deckCardHTML(deck.queue[0],deck.side,deck.kind);
+}
+// СЧЁТ — ТЕМИ ЖЕ СЛОВАМИ, ЧТО В ТРЕНАЖЁРЕ («слов · отвечали верно»), и единица
+// та же: расхождение в словах человек читает как разные вещи. «Осталось» —
+// число карточек в очереди, то есть то, что он и видит перед собой.
+function deckFootText(){
+  if(!deck) return '';
+  if(deck.нет||!deck.всего) return 'Колода пуста: причина выше.';
+  const хвост=deck.queue.length
+    ? ' · осталось: '+deck.queue.length+'. Жесты: вправо — знаю, влево — не знаю, вниз с оборота — убрать.'
+    : '. Колода кончилась.';
+  return 'Слов в колоде: '+deck.всего+' · отвечали верно: '+deck.верно+
+    ' · спотыкались: '+deck.споткнулись+хвост;
+}
+// ЖЕСТ ПРИХОДИТ ОДНИМ СЛУШАТЕЛЕМ НА ВЕСЬ ЭКРАН, как и выбор темы: свой
+// обработчик на каждую карточку был бы вторым носителем одного действия.
+// Палец и мышь сходятся в `deckSwipe` — правило у жеста одно.
+let deckPoint=null;
+function deckDown(x,y){ if(deck) deckPoint={x:x,y:y}; }
+function deckUp(x,y){
+  if(!deck||!deckPoint) return '';
+  const от=deckPoint; deckPoint=null;
+  const что=deckSwipe(x-от.x,y-от.y);
+  if(что) topicsRender();
+  return что;
+}
+topicsBox.addEventListener('touchstart',ev=>{
+  const t=ev&&ev.touches&&ev.touches[0]; if(t) deckDown(t.clientX,t.clientY);
+},{passive:true});
+topicsBox.addEventListener('touchend',ev=>{
+  const t=ev&&ev.changedTouches&&ev.changedTouches[0]; if(t) deckUp(t.clientX,t.clientY);
+},{passive:true});
+topicsBox.addEventListener('mousedown',ev=>{ deckDown(ev.clientX,ev.clientY); });
+topicsBox.addEventListener('mouseup',ev=>{ deckUp(ev.clientX,ev.clientY); });
+// ПУСК И ВЫХОД — КНОПКОЙ, А НЕ ЖЕСТОМ: жесты принадлежат карточке, и вход в
+// колоду, сделанный тем же движением, отнимал бы у человека первый ответ.
+topicsBox.addEventListener('click',ev=>{
+  const t=ev.target&&ev.target.closest?ev.target.closest('[data-deck]'):null;
+  if(!t) return;
+  const v=t.getAttribute('data-deck');
+  if(v==='пуск'){ deckStart((data||{}).sections||[],topicOpened); topicsRender(); return; }
+  if(v==='назад'){ deckStop(); topicsRender(); }
+});
+globalThis.deckApi={start:deckStart,stop:deckStop,gesture:deckGesture,swipe:deckSwipe,
+  html:deckHTML,foot:deckFootText,build:deckBuild,state:()=>deck,
+  plural:deckPlural,forms:deckForms,syn:deckSyn,ru:deckRu};
 
 function pageTab(name){
   // ТРИ ВКЛАДКИ НЕ ВЫРАЖАЮТСЯ БИНАРНЫМ ПЕРЕКЛЮЧАТЕЛЕМ, и прежний trainerTab(on)
