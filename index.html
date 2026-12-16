@@ -6,7 +6,14 @@
 <title>Словарик по урокам</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-:root{--p:#5B2A6E;--g:#8A8A8A;--d:#313131;--ours:#7A6E86;--bg:#fff;--line:#ece7ef}
+:root{--p:#5B2A6E;--g:#8A8A8A;--d:#313131;--ours:#7A6E86;--bg:#fff;--line:#ece7ef;
+      /* ЗЕЛЁНЫЙ И КРАСНЫЙ — ОДИН НОСИТЕЛЬ НА СТРАНИЦУ (заход 3). Значения не
+         новые: ровно те, что стояли у верного и неверного варианта тренажёра.
+         Подсказкам колоды нужны те же, и вписать их вторично значило бы завести
+         два носителя одного цвета — они расходятся молча (так у нас уже было с
+         меткой бумаги). Своей палитры заход не заводит ни одного значения. */
+      --good:#2E7D32;--goodbg:#EAF5EA;--goodink:#1B5E20;
+      --bad:#C62828;--badbg:#FBEAEA;--badink:#B71C1C}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--d);
      font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
@@ -67,7 +74,35 @@ main{padding:0 14px 40px}
    местах по-разному. Стрелок и подсветки здесь нет нарочно (заход 3). */
 .deckgo{border:1px solid var(--p);background:var(--p);color:#fff;border-radius:9px;
         padding:7px 12px;font-size:14px;cursor:pointer;margin:12px 0 2px 8px}
+/* ПОДСКАЗКИ КОЛОДЫ (заход 3, наряд pm 16.12): стрелочки, качание новой
+   карточки и подсветка ПО НАПРАВЛЕНИЮ движения.
+   ЦВЕТА — ТОЛЬКО ИЗ НЫНЕШНЕЙ ПАЛИТРЫ: зелёный и красный те же, что у вариантов
+   тренажёра (`--good`/`--bad` и их бледные фоны), уход вниз — бледно-лиловый
+   `--line`, он же цвет наших линий. Приглушённость — это бледный ФОН и бледная
+   рамка, а не своя краска.
+   СТРЕЛКИ НЕ ЛОВЯТ ПАЛЕЦ (`pointer-events:none`): жест, начатый на стрелке,
+   обязан доехать до карточки — иначе украшение стало бы условием работы. */
+.dhint{position:absolute;color:var(--g);font-size:20px;opacity:.5;pointer-events:none;
+       line-height:1}
+.dhint.l{left:7px;top:50%;transform:translateY(-50%)}
+.dhint.r{right:7px;top:50%;transform:translateY(-50%)}
+.dhint.d{left:50%;bottom:5px;transform:translateX(-50%)}
+/* КАЧАНИЕ ЗАТИХАЕТ САМО, И ЭТО СВОЙСТВО САМОЙ АНИМАЦИИ, а не таймер в коде:
+   два повтора — и всё. Таймер был бы вторым носителем длительности, и он
+   разошёлся бы с CSS молча. Кто не любит движения — у того оно выключено
+   системной настройкой (ниже). */
+.deck.wob{animation:dwob 1.05s ease-in-out 2}
+@keyframes dwob{0%,100%{transform:translateX(0)}
+  20%{transform:translateX(-7px)}60%{transform:translateX(7px)}}
+@media (prefers-reduced-motion: reduce){.deck.wob{animation:none}}
+.deck.lean-l{background:var(--badbg);border-color:var(--bad)}
+.deck.lean-r{background:var(--goodbg);border-color:var(--good)}
+.deck.lean-d{background:var(--line);border-color:var(--p)}
 .deck{border:1px solid var(--line);border-radius:12px;padding:18px 14px;margin:12px 0 2px;
+      /* СТРЕЛКИ ЛЕЖАТ ВНУТРИ КАРТОЧКИ, поэтому ей нужна своя система координат.
+         Переход — только по фону и рамке: двигать карточку под пальцем мы не
+         беремся (порогов жеста заход не трогает). */
+      position:relative;transition:background .12s linear,border-color .12s linear;
       /* ЖЕСТЫ ПРИНАДЛЕЖАТ КАРТОЧКЕ: без `touch-action:none` браузер забрал бы
          движение вниз себе под прокрутку, и жест «убрать» на телефоне уходил бы
          в прокрутку страницы. Остальная страница прокручивается как прежде. */
@@ -84,8 +119,8 @@ main{padding:0 14px 40px}
 .opts{display:grid;gap:8px;margin:10px 0}
 .opt{text-align:left;border:1px solid var(--line);background:var(--bg);
      color:var(--d);border-radius:9px;padding:11px 12px;font-size:16px;cursor:pointer}
-.opt.good{border-color:#2E7D32;background:#EAF5EA;color:#1B5E20;font-weight:700}
-.opt.bad{border-color:#C62828;background:#FBEAEA;color:#B71C1C}
+.opt.good{border-color:var(--good);background:var(--goodbg);color:var(--goodink);font-weight:700}
+.opt.bad{border-color:var(--bad);background:var(--badbg);color:var(--badink)}
 .next{margin-top:4px;border:1px solid var(--p);background:var(--p);color:#fff;
       border-radius:9px;padding:10px 16px;font-size:15px;cursor:pointer}
 /* ЭКЗАМЕН: ВИД — ПОДОБИЕ ОДОБРЕННОГО ЛИСТА (второй, сине-стальной).
@@ -1439,8 +1474,42 @@ let deck=null;
 function deckStart(secs,i){
   const cards=deckBuild(secs,i);
   deck={i:i, queue:(cards||[]).slice(), всего:(cards||[]).length,
-        side:'лицо', kind:'', верно:0, споткнулись:0, ушло:0, нет:!cards};
+        side:'лицо', kind:'', верно:0, споткнулись:0, ушло:0, нет:!cards,
+        // ПОДСКАЗКИ ЖИВУТ В ТОМ ЖЕ СОСТОЯНИИ, что и колода (заход 3): куда
+        // ведёт палец прямо сейчас (`lean`) и какую карточку мы уже качнули
+        // (`wobbled`). Второго состояния у подсказок нет — иначе они разошлись
+        // бы с колодой на первом же жесте.
+        lean:'', wobbled:''};
   return deck;
+}
+// ПОДСКАЗКИ — ВЫКЛЮЧАЕМЫ, И ЭТО НЕ ПРИХОТЬ: украшение не должно стать условием
+// работы. С выключенными подсказками колода обязана вести себя как до захода 3
+// — переворот, три конца и счёт, — и ровно это меряет зеркальное плечо клетки.
+let deckHintsOn=true;
+// НАПРАВЛЕНИЕ ДВИЖЕНИЯ — ЧИСТЫМ ПРАВИЛОМ, и оно НЕ про исход жеста: влево с
+// лица ведёт к перевороту, а подсвечено оно всё равно «влево». Человеку надо
+// видеть, куда он ведёт палец, а не чем это кончится.
+//
+// ПОРОГ ВЗЯТ ТОТ ЖЕ, ЧТО У ЖЕСТА (`DECK_MIN`), и своего заход не заводит:
+// подкручивать пороги просил не трогать pm, а второй порог рядом с первым и
+// есть подкручивание — они разошлись бы молча.
+function deckLean(dx,dy){
+  const adx=Math.abs(dx), ady=Math.abs(dy);
+  if(adx<DECK_MIN&&ady<DECK_MIN) return '';
+  if(adx>=ady) return dx>0?'вправо':'влево';
+  return dy>0?'вниз':'';          // вверх ничего не делает — и не подсвечиваем
+}
+// НОВАЯ КАРТОЧКА — ТА, КОТОРУЮ ЕЩЁ НЕ КАЧАЛИ. Признак хранится в состоянии
+// колоды, поэтому переворот той же карточки качанием не считается: он не новая
+// карточка, а её же оборот.
+function deckIsNew(key){
+  if(!deck||!deckHintsOn) return false;
+  if(deck.wobbled===key) return false;
+  deck.wobbled=key;
+  return true;
+}
+function deckCardKey(card){
+  return ((card&&card.e&&card.e.w)||'')+'|'+((card&&card.S&&card.S.num)||'');
 }
 function deckStop(){ deck=null; }
 // ЖЕСТ РЕШАЕТСЯ ОДНИМ ПРАВИЛОМ, и у него один носитель: палец на телефоне и
@@ -1470,9 +1539,26 @@ function deckGesture(g){
   deck.side='лицо'; deck.kind='';
   return было==='знаю'?'ушла':'в низ колоды';
 }
-function deckCardHTML(карта,side,kind){
+function deckCardHTML(карта,side,kind,hints){
   const e=карта.e, S=карта.S;
-  let h='<div class="card deck" data-deck="карта">';
+  // КЛАССЫ ПОДСКАЗОК СТАВИТ ТОТ ЖЕ СБОРЩИК РАЗМЕТКИ, что рисует карточку:
+  // второй путь (править стиль руками по событию) был бы вторым носителем вида,
+  // и прибор мерил бы не то, что видит человек.
+  const h2=hints||{};
+  let cls='card deck';
+  if(h2.wob) cls+=' wob';
+  if(h2.lean==='влево') cls+=' lean-l';
+  if(h2.lean==='вправо') cls+=' lean-r';
+  if(h2.lean==='вниз') cls+=' lean-d';
+  let h='<div class="'+cls+'" data-deck="карта">';
+  // СТРЕЛОЧКИ: на лице две (влево и вправо), на обороте одна (вниз) — ровно те
+  // жесты, которые с этой стороны что-то делают. Показать на лице «вниз»
+  // значило бы обещать движение, которое ничего не сделает.
+  if(h2.arrows){
+    h+=(side==='лицо')
+      ? '<span class="dhint l">←</span><span class="dhint r">→</span>'
+      : '<span class="dhint d">↓</span>';
+  }
   h+='<div class="ask"><span class="w">'+esc(e.w)+'</span></div>';
   if(e.tr) h+='<div class="dtr">['+esc(e.tr)+']</div>';
   if(side==='лицо') return h+'</div>';
@@ -1499,7 +1585,12 @@ function deckHTML(secs){
   if(!deck.queue.length) return шапка+'<div class="card"><div class="dend">Колода кончилась.</div>'+
     '<div class="trans">Слов было: '+deck.всего+' · отвечали верно: '+deck.верно+
     ' · спотыкались: '+deck.споткнулись+'.</div></div>';
-  return шапка+deckCardHTML(deck.queue[0],deck.side,deck.kind);
+  // ПОДСКАЗКИ СОБИРАЮТСЯ ЗДЕСЬ, РЯДОМ С КАРТОЧКОЙ, и выключатель один.
+  const card=deck.queue[0];
+  const hints=deckHintsOn
+    ? {arrows:true, wob:deckIsNew(deckCardKey(card)), lean:deck.lean}
+    : {};
+  return шапка+deckCardHTML(card,deck.side,deck.kind,hints);
 }
 // СЧЁТ — ТЕМИ ЖЕ СЛОВАМИ, ЧТО В ТРЕНАЖЁРЕ («слов · отвечали верно»), и единица
 // та же: расхождение в словах человек читает как разные вещи. «Осталось» —
@@ -1522,12 +1613,35 @@ function deckUp(x,y){
   if(!deck||!deckPoint) return '';
   const от=deckPoint; deckPoint=null;
   const что=deckSwipe(x-от.x,y-от.y);
-  if(что) topicsRender();
+  // Подсветка гаснет на отпускании пальца, а не на исходе жеста: исходов три, а
+  // палец ушёл один раз.
+  const гасла=deckLeanOff();
+  if(что||гасла) topicsRender();
   return что;
 }
+// ПОДСВЕТКА ЕДЕТ С ПАЛЬЦЕМ, А НЕ С ЕГО КОНЦОМ: пока палец ведёт влево, карточка
+// краснеет, и отпусти он на полпути — подсветка гаснет, ничего не случившись.
+// Перерисовываем ТОЛЬКО когда направление сменилось: на каждый пиксель — значило
+// бы десятки сборок разметки на один жест.
+function deckMove(x,y){
+  if(!deck||!deckPoint||!deckHintsOn) return '';
+  const lean=deckLean(x-deckPoint.x,y-deckPoint.y);
+  if(lean===deck.lean) return lean;
+  deck.lean=lean;
+  topicsRender();
+  return lean;
+}
+// КОНЕЦ ЖЕСТА ГАСИТ ПОДСВЕТКУ ВСЕГДА — и когда жест сделал дело, и когда нет:
+// иначе карточка осталась бы зелёной после ухода пальца и утверждала бы о
+// движении, которого уже нет.
+function deckLeanOff(){ if(deck&&deck.lean){ deck.lean=''; return true; } return false; }
 topicsBox.addEventListener('touchstart',ev=>{
   const t=ev&&ev.touches&&ev.touches[0]; if(t) deckDown(t.clientX,t.clientY);
 },{passive:true});
+topicsBox.addEventListener('touchmove',ev=>{
+  const t=ev&&ev.touches&&ev.touches[0]; if(t) deckMove(t.clientX,t.clientY);
+},{passive:true});
+topicsBox.addEventListener('mousemove',ev=>{ if(deckPoint) deckMove(ev.clientX,ev.clientY); });
 topicsBox.addEventListener('touchend',ev=>{
   const t=ev&&ev.changedTouches&&ev.changedTouches[0]; if(t) deckUp(t.clientX,t.clientY);
 },{passive:true});
@@ -1544,7 +1658,14 @@ topicsBox.addEventListener('click',ev=>{
 });
 globalThis.deckApi={start:deckStart,stop:deckStop,gesture:deckGesture,swipe:deckSwipe,
   html:deckHTML,foot:deckFootText,build:deckBuild,state:()=>deck,
-  plural:deckPlural,forms:deckForms,syn:deckSyn,ru:deckRu};
+  plural:deckPlural,forms:deckForms,syn:deckSyn,ru:deckRu,
+  // ПОДСКАЗКИ НАРУЖУ — ДЛЯ КЛЕТКИ (заход 3): правило направления чистой
+  // функцией, выключатель и зов «палец ведёт сюда». Браузера в песочнице нет
+  // ни у кого, поэтому прибор мерит ИЗМЕРИМОЕ — наличие, смену, затихание, — а
+  // что красиво, скажет человек. Расчёт за рендер мы не выдаём.
+  lean:deckLean, move:deckMove, leanOff:deckLeanOff,
+  hints:on=>{deckHintsOn=!!on; return deckHintsOn;}, hintsOn:()=>deckHintsOn,
+  point:(x,y)=>deckDown(x,y)};
 
 function pageTab(name){
   // ТРИ ВКЛАДКИ НЕ ВЫРАЖАЮТСЯ БИНАРНЫМ ПЕРЕКЛЮЧАТЕЛЕМ, и прежний trainerTab(on)
