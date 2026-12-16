@@ -1746,12 +1746,30 @@ topicsBox.addEventListener('touchstart',ev=>{
 topicsBox.addEventListener('touchmove',ev=>{
   const t=ev&&ev.touches&&ev.touches[0]; if(t) deckMove(t.clientX,t.clientY);
 },{passive:true});
-topicsBox.addEventListener('mousemove',ev=>{ if(deckPoint) deckMove(ev.clientX,ev.clientY); });
+// МЫШЬ СЛУШАЕТСЯ НА ДОКУМЕНТЕ, А КАСАНИЕ — НА ЭКРАНЕ, И ЭТО НЕ НЕБРЕЖНОСТЬ.
+//
+// Находка человека (16.12, компьютер): «мышью карточка не слистывается».
+// Замер настоящими событиями мыши: отпускание НАД карточкой доходит
+// (mousedown 1 · mousemove 10 · mouseup у экрана колоды 1 — жест доводится), а
+// отпускание ВНЕ блока колоды — нет (mouseup у документа 1, у экрана колоды 0):
+// `deckUp` не звался, жест терялся, подсветка повисала на карточке, а `deckPoint`
+// оставался стоять — и дальше подсветка ехала за НЕНАЖАТОЙ мышью.
+//
+// У касания такой беды нет по построению: браузер держит цель касания до конца
+// жеста, поэтому путь пальца НЕ ТРОГАЕМ — он проверен настоящим касанием и
+// работает. Мышь же цель не держит, и её движение с отпусканием слушаются на
+// документе: пока `deckPoint` стоит, жест продолжается, где бы ни был курсор.
+//
+// Нативного перетаскивания в беде не было (dragstart 0) — это проверено, а не
+// предположено; порог 40 px мышью доезжает.
+document.addEventListener('mousemove',ev=>{ if(deckPoint) deckMove(ev.clientX,ev.clientY); });
+document.addEventListener('mouseup',ev=>{ if(deckPoint) deckUp(ev.clientX,ev.clientY); });
 topicsBox.addEventListener('touchend',ev=>{
   const t=ev&&ev.changedTouches&&ev.changedTouches[0]; if(t) deckUp(t.clientX,t.clientY);
 },{passive:true});
 topicsBox.addEventListener('mousedown',ev=>{ deckDown(ev.clientX,ev.clientY); });
-topicsBox.addEventListener('mouseup',ev=>{ deckUp(ev.clientX,ev.clientY); });
+// Отпускания на экране колоды здесь больше НЕТ: его слушает документ (выше).
+// Два носителя одного конца жеста звали бы `deckUp` дважды подряд.
 // ПУСК И ВЫХОД — КНОПКОЙ, А НЕ ЖЕСТОМ: жесты принадлежат карточке, и вход в
 // колоду, сделанный тем же движением, отнимал бы у человека первый ответ.
 topicsBox.addEventListener('click',ev=>{
