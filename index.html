@@ -153,11 +153,22 @@ main{padding:0 14px 40px}
    Поворот вокруг вертикали, как у настоящей карточки; перспектива на коробке,
    иначе поворот читается как сплющивание (перспектива стоит у коробки выше,
    рядом с её `position`: два правила об одном виде разошлись бы молча). */
-.deck.flipaway{animation:dflipaway .13s ease-in forwards;transform-origin:50% 50%}
+/* ПОЛОВИНЫ ПЕРЕВОРОТА ИДУТ ПО ОЧЕРЕДИ, А НЕ ВМЕСТЕ, И ЭТО ЦЕНА ЗАМЕРА (16.12).
+   pm смотрел кадры глазами: унос виден, переворот — нет. Замер ширин по кадрам
+   назвал причину числом: половины шли ОДНОВРЕМЕННО, и пока двойник сужался
+   347 -> 94, новая сторона росла 0 -> 345 — сумма почти постоянна, силуэт на
+   экране не менялся вовсе. Доля изменившихся точек это подтвердила: 3,76 % на
+   12 мс и 3,40 % на 63 мс против 3,40 % в КОНЦЕ, то есть «в полёте» экран
+   отличался от «до» не больше, чем после.
+   Теперь уходящая сторона поворачивается ПЕРВОЙ (160 мс), и только потом
+   приходит новая (160 мс с задержкой в 160 мс, `backwards` держит её ребром всё
+   время ожидания). В середине карточка видна ребром — это и есть переворот. */
+.deck.flipaway{animation:dflipaway .16s ease-in forwards;transform-origin:50% 50%}
 @keyframes dflipaway{from{transform:rotateY(0);opacity:1}
-  to{transform:rotateY(-90deg);opacity:0}}
-.deck.flipin{animation:dflipin .15s ease-out;transform-origin:50% 50%}
-@keyframes dflipin{from{transform:rotateY(90deg);opacity:.4}
+  60%{opacity:1}
+  to{transform:rotateY(-90deg);opacity:.85}}
+.deck.flipin{animation:dflipin .16s ease-out .16s backwards;transform-origin:50% 50%}
+@keyframes dflipin{from{transform:rotateY(90deg);opacity:.85}
   to{transform:rotateY(0);opacity:1}}
 @media (prefers-reduced-motion: reduce){.deck.flipaway,.deck.flipin{animation:none}}
 @keyframes dcome{from{transform:translateY(14px);opacity:.35}
@@ -1870,7 +1881,10 @@ function deckDown(x,y){ if(deck) deckPoint={x:x,y:y}; }
 //      и считается сам по себе. Полёт — украшение, и он не вправе ни потерять
 //      ответ человека, ни посчитать его дважды.
 const DECK_FLY_MS=240;      // столько же, сколько в стилях (.deck.fly)
-const DECK_FLIP_MS=130;     // столько же, сколько в стилях (.deck.flipaway)
+// ДВЕ ПОЛОВИНЫ ПО ОЧЕРЕДИ: уходящая сторона и приходящая — по 160 мс, вторая с
+// задержкой. Двойник обязан дожить до конца ПЕРВОЙ половины, а число ниже
+// служит и прибору: по нему он знает, когда смотреть на середину.
+const DECK_FLIP_MS=160;     // столько же, сколько в стилях (.deck.flipaway)
 let deckComeNext=false, deckGhostsMade=0;
 // Движение выключено системой — летать нельзя: карточка обязана просто смениться.
 function deckMotionOk(){
@@ -2017,7 +2031,26 @@ document.addEventListener('mouseup',ev=>{ if(deckPoint) deckUp(ev.clientX,ev.cli
 topicsBox.addEventListener('touchend',ev=>{
   const t=ev&&ev.changedTouches&&ev.changedTouches[0]; if(t) deckUp(t.clientX,t.clientY);
 },{passive:true});
-topicsBox.addEventListener('mousedown',ev=>{ deckDown(ev.clientX,ev.clientY); });
+topicsBox.addEventListener('mousedown',ev=>{
+  // МЫШЬ ВЕДЁТ ЖЕСТ, А НЕ ВЫДЕЛЯЕТ ТЕКСТ, И ЭТО ЗАМЕР, А НЕ ОПРЯТНОСТЬ.
+  //
+  // Находка прибора (16.12): после смаха ВВЕРХ мышью следующий жест переставал
+  // работать совсем. Замер событий: mousedown 1 · mousemove 1 · mouseup 0 —
+  // браузер начинал СВОЁ перетаскивание. Причина в выделении: жест, вышедший за
+  // карточку, выделял текст вокруг неё («← К словам темы Урок…»), а нажатие на
+  // уже выделенный текст запускает родное перетаскивание, и наши события до нас
+  // не доходят. У карточки `user-select:none` есть, но выделяется СОСЕДНИЙ
+  // текст, и его запрещать нельзя: человек вправе выделить слово в теме.
+  //
+  // Поэтому на время жеста снимаем выделение и отменяем действие по умолчанию —
+  // только когда колода открыта.
+  if(deck){
+    try{ if(ev.preventDefault) ev.preventDefault(); }catch(e){}
+    try{ const s=globalThis.getSelection&&getSelection();
+      if(s&&s.removeAllRanges) s.removeAllRanges(); }catch(e){}
+  }
+  deckDown(ev.clientX,ev.clientY);
+});
 // Отпускания на экране колоды здесь больше НЕТ: его слушает документ (выше).
 // Два носителя одного конца жеста звали бы `deckUp` дважды подряд.
 // ПУСК И ВЫХОД — КНОПКОЙ, А НЕ ЖЕСТОМ: жесты принадлежат карточке, и вход в
