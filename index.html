@@ -120,6 +120,25 @@ main{padding:0 14px 40px}
 .deck.lean-l{background:var(--badbg);border-color:var(--bad)}
 .deck.lean-r{background:var(--goodbg);border-color:var(--good)}
 .deck.lean-u{background:var(--line);border-color:var(--p)}
+/* ПОЛЁТ КАРТОЧКИ («как в пасьянсе» — слова человека, наряд pm 16.12).
+   Вид карточки, стрелки и цвета НЕ ТРОГАЕМ: человек сказал оставить. Двигаются
+   только `transform` и `opacity` живого узла — разметка на время полёта не
+   пересобирается вовсе (на пересборке под пальцем мы уже ломали жест).
+   Кадры и длительности названы здесь, чтобы человеку было что подтвердить:
+     улетает   240 мс · ease-in  · вверх на 120% своей высоты, прозрачность 1->0
+     выезжает  180 мс · ease-out · снизу на 14 px, прозрачность 0,35->1
+   Кому движение выключено системой — без полёта вовсе (ниже). */
+/* Двойник лежит поверх своего места и жестов НЕ ЛОВИТ: палец всегда на
+   настоящей карточке. Коробка экрана тем для этого — точка отсчёта. */
+#topicsBox{position:relative}
+.deckghost{position:absolute;pointer-events:none;margin:0;background:var(--bg)}
+.deck.fly{animation:dfly .24s ease-in forwards}
+@keyframes dfly{from{transform:translateY(0);opacity:1}
+  to{transform:translateY(-120%);opacity:0}}
+.deck.come{animation:dcome .18s ease-out}
+@keyframes dcome{from{transform:translateY(14px);opacity:.35}
+  to{transform:translateY(0);opacity:1}}
+@media (prefers-reduced-motion: reduce){.deck.fly,.deck.come{animation:none}}
 /* СОДЕРЖИМОЕ КАРТОЧКИ КОЛОДЫ — ПО ЦЕНТРУ. Слово человека 16.12, дословно: «они
    наезжают на текст потому что он центрирован по левой стороне, а надо бы по
    центру». Центрируется ТОЛЬКО карточка колоды: плитка тем, словарь, тренажёр и
@@ -668,6 +687,12 @@ function entry(e,li,метка){
 // раздел без номера (числа), и плашка пишет только название: «Урок undefined»
 // было бы хуже отсутствия номера.
 const barText=S=>S.num?('Урок '+S.num+' · '+(S.title||'')):(S.title||'');
+// ИМЯ ТЕМЫ — ОДНИМ МЕСТОМ НА УРОК И НА СВОЮ ТЕМУ: у урока оно из документа
+// автора, у своей — её заголовок и чьё она. Два места расходятся молча.
+function topicName(S){
+  if(S&&S.own) return (S.title_ru||'без названия')+(S.who?(' · '+S.who):' · своя тема');
+  return barText(S||{});
+}
 // ЧИСТАЯ ЦИФРА ПОКАЗЫВАЕТ РАЗДЕЛ ЦЕЛИКОМ, и так просил человек: «цифры просто в
 // поиске как цифры должны показывать раздел». Поэтому «347», которого в опорных
 // нет, выводит раздел чисел, а не «такого слова нет»: второе утверждало бы о
@@ -973,6 +998,16 @@ fetch('dict.json?'+Date.now()).then(
       // вкладке. Теперь данные будят ждущих сами, и у вкладки нет обязанности
       // угадывать, пришли ли они.
       pageDataArrived();
+      // СВОИ ТЕМЫ СПРАШИВАЮТСЯ СВОИМ ЗАПРОСОМ, И СЛОВАРЬ ИХ НЕ ЖДЁТ: файла
+      // может не быть вовсе (своих тем не заводили), и держать из-за этого
+      // показ словаря значило бы менять работающее на необязательное.
+      ownAsk().then(ts=>{
+        ownTopics=ts||[];
+        if(ownTopics.length && !document.getElementById('topics').hidden) topicsRender();
+        // Маршрут мог ждать именно своих тем: `deckown3` приходит раньше, чем
+        // они прочитаны, и без этого зова открыл бы отказ «своих тем нет».
+        pageRouteApply();
+      });
       try{ render(''); }
       catch(e){
         say('Словарь загружен, но эта страница его не прочитала. Если она '+
@@ -1388,7 +1423,10 @@ function trainerAnswer(i){
 // придут заходом 2 (их делает dev-2).
 function topicList(secs){
   const out=[];
+  // УРОКИ АВТОРА — ПЕРВЫМИ, СВОИ ТЕМЫ — НИЖЕ (решение pm): человек просил
+  // «добавлять к остальным», а не заводить отдельный экран.
   (secs||[]).forEach((S,i)=>{ if(isLesson(S)) out.push({i:i,S:S,words:topicWords(S).length}); });
+  (secs||[]).forEach((S,i)=>{ if(S&&S.own) out.push({i:i,S:S,own:true,words:topicWords(S).length}); });
   return out;
 }
 // СЛОВА ТЕМЫ — ТЕМ ЖЕ ПРАВИЛОМ, ЧТО СЧИТАЕТ ПОДВАЛ: запись со словом и без
@@ -1402,6 +1440,15 @@ function topicWords(S){ return ((S||{}).entries||[]).filter(статья_); }
 // тем, что есть: номер есть всегда, греческое и перевод — чем богаты.
 function topicTileHTML(t){
   const S=t.S, gr=(S.title||'').trim(), ru=(S.title_ru||'').trim();
+  // МЕТКА СЛОВОМ, А НЕ ЦВЕТОМ (решение pm): палитра у нас уже занята смыслами,
+  // а слово читается и в чёрно-белом, и вслух. Чьё — если бот запомнил имя
+  // приславшего; нет имени — просто «своя тема», выдумывать не из чего.
+  if(S&&S.own){
+    return '<button class="tile" type="button" data-topic="'+t.i+'">'+
+      '<span class="num">'+esc(S.who?('тема '+S.who):'своя тема')+'</span>'+
+      '<span class="gr">'+esc(ru||'без названия')+'</span>'+
+      '<div class="cnt">слов: '+t.words+'</div></button>';
+  }
   return '<button class="tile" type="button" data-topic="'+t.i+'">'+
     '<span class="num">Урок '+esc(S.num)+'</span>'+
     (gr?'<span class="gr">'+esc(gr)+'</span>'
@@ -1424,7 +1471,9 @@ function topicsHTML(secs){
 // бы в двух местах по-разному.
 function topicOneHTML(secs,i){
   const S=(secs||[])[i];
-  if(!isLesson(S)) return '<div class="none">Такой темы в этой версии нет.</div>';
+  // СВОЯ ТЕМА ОТКРЫВАЕТСЯ ТЕМ ЖЕ КОДОМ, что урок: признак «тема» здесь —
+  // «урок ИЛИ своя», и второго пути показа у неё нет.
+  if(!S||!(isLesson(S)||S.own)) return '<div class="none">Такой темы в этой версии нет.</div>';
   const ws=topicWords(S);
   // ВХОД В КОЛОДУ СТОИТ ЗДЕСЬ, А НЕ НА ПЛИТКЕ: колода собирается из слов ЭТОЙ
   // темы, и человек сперва видит, что в ней лежит (заход 2, dev-2).
@@ -1432,15 +1481,66 @@ function topicOneHTML(secs,i){
     '<button class="deckgo" type="button" data-deck="пуск">Колода: листать карточками</button>'+
     // ПОДЕЛИТЬСЯ ТЕМОЙ — ЗДЕСЬ ЖЕ, РЯДОМ С КОЛОДОЙ: человек просил ссылку,
     // по которой откроется КОЛОДА этой темы, и просил её из открытой темы.
-    '<button class="share" type="button" data-share="'+esc(S.num)+'">Поделиться темой</button>'+
-    '<div class="les"><b>'+esc(barText(S))+'</b>'+
-    ((S.title_ru||'')?'<span>'+esc(S.title_ru)+'</span>':'')+'</div>'+
+    '<button class="share" type="button" data-share="'+esc(S.own?('own'+S.n):S.num)+'">Поделиться темой</button>'+
+    '<div class="les"><b>'+esc(S.own?(S.title_ru||'без названия'):barText(S))+'</b>'+
+    (S.own?'<span>'+esc(S.who?('тема '+S.who):'своя тема')+'</span>'
+          :((S.title_ru||'')?'<span>'+esc(S.title_ru)+'</span>':''))+'</div>'+
     (ws.length?ws.map(e=>entry(e,i)).join('')
               :'<div class="none">В этой теме нет слов — только строки документа.</div>');
 }
+// ───────────────────────── СВОИ ТЕМЫ ЧЕЛОВЕКА (заход 2 из 2, наряд pm 16.12)
+//
+// Человек присылает боту заголовок и список слов под ним, бот кладёт тему в
+// свой носитель на томе (`own_topics.json`), а страница показывает её РЯДОМ с
+// уроками — «добавлять к остальным», как он и просил.
+//
+// СЛОВА ЧЕЛОВЕКА НЕ СМЕШИВАЮТСЯ СО СЛОВАМИ АВТОРА, и на странице это значит
+// буквально: свои темы лежат в своём списке (`ownTopics`), а `data.sections`
+// не трогаются ни одной строкой. Поэтому подвал, строка о себе, поиск и
+// словарь считают ровно то же, что считали, — своих слов там нет.
+let ownTopics=[];
+// ownAsk — тема приезжает ОТДЕЛЬНЫМ файлом рядом со словарём. Нет файла — это
+// не беда: своих тем просто не заводили, и экран выглядит как раньше.
+function ownAsk(){
+  try{
+    return fetch('own_topics.json?'+Date.now()).then(r=>{
+      if(r.status===404) return [];
+      if(!r.ok) return [];
+      return r.text().then(t=>{
+        try{
+          const d=JSON.parse(t);
+          return Array.isArray(d&&d.topics)?d.topics:[];
+        }catch(e){ return []; }
+      });
+    }).catch(()=>[]);
+  }catch(e){ return Promise.resolve([]); }
+}
+// ownSection — своя тема в том же виде, что раздел словаря: так её рисует тот
+// же код, что уроки (плитка, список слов, колода). Второго вида статьи и
+// второго сборщика колоды у страницы нет.
+//
+// ПРИЗНАК «СВОЯ» ЕДЕТ ПОЛЕМ `own`, а не угадывается по отсутствию номера:
+// угадывание разошлось бы с данными на первом же разделе без номера.
+function ownSection(t){
+  return {own:true, n:+((t||{}).n||0), title:'', title_ru:((t||{}).title||'').trim(),
+          who:((t||{}).who||'').trim(), added:((t||{}).added||'').trim(),
+          entries:(((t||{}).words)||[]).map(w=>({w:(w&&w.w)||'', tr:(w&&w.tr)||'',
+                                                 ru:(w&&w.ru)||'', ours:[]}))};
+}
+// ownSections — свои темы разделами, ПОСЛЕДНЯЯ СВЕРХУ (решение pm): только что
+// присланную человек должен видеть сразу, не листая вниз.
+function ownSections(){
+  return (ownTopics||[]).map(ownSection).sort((a,b)=>b.n-a.n);
+}
+// topicScope — что показывает экран тем: разделы словаря И свои темы, свои
+// НИЖЕ уроков. Склейка живёт здесь и только здесь: `data.sections` остаётся
+// тем же списком, каким его читают словарь, поиск и подвал.
+function topicScope(){
+  return ((data||{}).sections||[]).concat(ownSections());
+}
 let topicOpened=null;
 function topicsRender(){
-  const secs=(data||{}).sections||[];
+  const secs=topicScope();
   // ТРЕТЬЕ СОСТОЯНИЕ ЭКРАНА — КОЛОДА (заход 2). Стоит ПЕРВЫМ условием и ничего
   // не переписывает: плитка и список слов остались как были, колода — поверх.
   if(deck){
@@ -1452,7 +1552,7 @@ function topicsRender(){
   const list=topicList(secs);
   topicsFoot.textContent=(topicOpened===null)
     ? ('Тем: '+list.length+' · слов в них: '+list.reduce((n,t)=>n+t.words,0))
-    : ('Тема: '+barText(secs[topicOpened]||{})+' · слов: '+
+    : ('Тема: '+topicName(secs[topicOpened]||{})+' · слов: '+
        topicWords(secs[topicOpened]).length);
 }
 // Выбор темы — ОДНИМ слушателем на весь экран: статей в теме сотни, и свой
@@ -1546,7 +1646,9 @@ function deckRu(e){
 }
 function deckBuild(secs,i){
   const S=(secs||[])[i];
-  if(!isLesson(S)) return null;
+  // КОЛОДА СОБИРАЕТСЯ И ИЗ СВОЕЙ ТЕМЫ: правило то же, что у показа, —
+  // «урок ИЛИ своя тема», и слова берутся тем же `topicWords`.
+  if(!S||!(isLesson(S)||S.own)) return null;
   return topicWords(S).map(e=>({e:e, S:S}));
 }
 // СОСТОЯНИЕ КОЛОДЫ — ОДНО МЕСТО: очередь, сторона, как пришли на оборот и счёт.
@@ -1604,7 +1706,15 @@ function deckIsNew(key){
 function deckCardKey(card){
   return ((card&&card.e&&card.e.w)||'')+'|'+((card&&card.S&&card.S.num)||'');
 }
-function deckStop(){ deck=null; }
+function deckStop(){
+  // Двойники снимаем сами: человек ушёл из колоды, и доигрывать полёт некому.
+  try{
+    const тени=topicsBox.querySelectorAll?topicsBox.querySelectorAll('.deckghost'):[];
+    for(let i=0;i<тени.length;i++) тени[i].remove();
+  }catch(e){}
+  deckComeNext=false;
+  deck=null;
+}
 // ЖЕСТ РЕШАЕТСЯ ОДНИМ ПРАВИЛОМ, и у него один носитель: палец на телефоне и
 // мышь на столе приходят сюда же, поэтому «жест, а не клик» не значит «только
 // телефон». Доля по модулю: что длиннее — то и направление.
@@ -1641,6 +1751,9 @@ function deckCardHTML(карта,side,kind,hints){
   // и прибор мерил бы не то, что видит человек.
   const h2=hints||{};
   let cls='card deck';
+  // «ВЫЕЗЖАЕТ» — ОДИН РАЗ НА СВЕЖУЮ КАРТОЧКУ, сразу после полёта предыдущей:
+  // иначе карточка дёргалась бы на каждой перерисовке (переворот, подсветка).
+  if(deckComeNext){ cls+=' come'; deckComeNext=false; }
   if(h2.wob) cls+=' wob';
   // ИМЯ КЛАССА ПОДСВЕТКИ БЕРЁТСЯ ИЗ ОДНОГО ПЕРЕЧНЯ (`DECK_LEAN_CLS`): его же
   // ставит и снимает `deckLeanPaint` на живой карточке, и разойтись им негде.
@@ -1673,7 +1786,7 @@ function deckCardHTML(карта,side,kind,hints){
 function deckHTML(secs){
   const S=(secs||[])[deck.i];
   const шапка='<button class="back" type="button" data-deck="назад">← К словам темы</button>'+
-    '<div class="les"><b>'+esc(barText(S||{}))+'</b>'+
+    '<div class="les"><b>'+esc(topicName(S||{}))+'</b>'+
     (((S||{}).title_ru||'')?'<span>'+esc(S.title_ru)+'</span>':'')+'</div>';
   if(deck.нет) return шапка+'<div class="none">Такой темы в этой версии нет — колоду собирать не из чего.</div>';
   if(!deck.всего) return шапка+'<div class="none">В этой теме нет слов — только строки документа, и колода из них не собирается.</div>';
@@ -1703,7 +1816,60 @@ function deckFootText(){
 // обработчик на каждую карточку был бы вторым носителем одного действия.
 // Палец и мышь сходятся в `deckSwipe` — правило у жеста одно.
 let deckPoint=null;
+// НОВЫЙ ЖЕСТ НИЧЕГО НЕ ОБРЫВАЕТ: карточка под пальцем всегда настоящая, а
+// улетающий двойник до неё не касается. Поэтому два быстрых смаха подряд дают
+// ровно два ухода и по одному счёту на каждый — это предмет клетки, а не надежда.
 function deckDown(x,y){ if(deck) deckPoint={x:x,y:y}; }
+// ПОЛЁТ — ТОЛЬКО ПОСЛЕ ОТПУСКАНИЯ, И СЧЁТ ОТ НЕГО НЕ ЗАВИСИТ.
+//
+// Два правила, и оба куплены дорого:
+//   1) под пальцем разметка не пересобирается вовсе — на этом сломался жест
+//      (узел, начавший касание, отцеплялся, и `touchend` не доходил);
+//   2) состояние колоды меняется СРАЗУ, в `deckGesture`, а полёт лишь догоняет
+//      картинку. Поэтому два быстрых смаха подряд дают ровно два ухода и по
+//      одному счёту на каждый: второй смах обрывает текущий полёт (`deckFlyCut`)
+//      и считается сам по себе. Полёт — украшение, и он не вправе ни потерять
+//      ответ человека, ни посчитать его дважды.
+const DECK_FLY_MS=240;      // столько же, сколько в стилях (.deck.fly)
+let deckComeNext=false, deckGhostsMade=0;
+// Движение выключено системой — летать нельзя: карточка обязана просто смениться.
+function deckMotionOk(){
+  try{
+    const mq=globalThis.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)');
+    return !(mq&&mq.matches);
+  }catch(e){ return true; }
+}
+// УЛЕТАЕТ ДВОЙНИК, А НЕ САМА КАРТОЧКА, И ЭТО ГЛАВНОЕ РЕШЕНИЕ ЗДЕСЬ.
+//
+// Первая редакция откладывала перерисовку на время полёта: на экране оставалась
+// СТАРАЯ разметка, а состояние уже было новым. Второй смах подряд приходил в
+// тот миг и обрывал полёт перерисовкой — то есть пересобирал карточку ПОД
+// ПАЛЬЦЕМ, ровно та беда, которой мы и лечились: узел отцеплялся, `touchend`
+// не доходил, и второй ответ человека терялся. Замер показал это числом:
+// «ушло+1 верно+1» там, где должно быть +2 и +2.
+//
+// Поэтому летит ДВОЙНИК ушедшей карточки (`cloneNode`), а настоящая разметка
+// перерисовывается сразу. Двойник жестов не ловит (`pointer-events:none`) и
+// снимается сам; сколько бы их ни летело, счёт считает состояние, а не полёт.
+function deckGhost(){
+  const card=topicsBox.querySelector?topicsBox.querySelector('[data-deck="карта"]'):null;
+  if(!card||!deckMotionOk()||!globalThis.setTimeout||!card.cloneNode) return false;
+  let r=null, rb=null;
+  try{ r=card.getBoundingClientRect(); rb=topicsBox.getBoundingClientRect(); }catch(e){ return false; }
+  if(!r||!rb) return false;
+  const тень=card.cloneNode(true);
+  тень.removeAttribute('data-deck');          // жестов не ловит и в замерах не двоится
+  тень.className='card deck deckghost fly';
+  тень.style.left=Math.round(r.left-rb.left)+'px';
+  тень.style.top=Math.round(r.top-rb.top)+'px';
+  тень.style.width=Math.round(r.width)+'px';
+  topicsBox.appendChild(тень);
+  // СЧЁТ СОЗДАННЫХ ДВОЙНИКОВ — ДЛЯ ЗАМЕРА: сам двойник живёт 300 мс и к приходу
+  // прибора его уже нет, а «на каждый уход — ровно один полёт» проверить надо.
+  deckGhostsMade++;
+  setTimeout(()=>{ try{ тень.remove(); }catch(e){} },DECK_FLY_MS+60);
+  return true;
+}
 function deckUp(x,y){
   if(!deck||!deckPoint) return '';
   const от=deckPoint; deckPoint=null;
@@ -1711,6 +1877,15 @@ function deckUp(x,y){
   // Подсветка гаснет на отпускании пальца, а не на исходе жеста: исходов три, а
   // палец ушёл один раз.
   const гасла=deckLeanOff();
+  // КАРТОЧКА УШЛА — ОНА УЛЕТАЕТ, А НОВАЯ ВЫЕЗЖАЕТ. Перерисовка ждёт конца
+  // полёта; состояние уже новое, поэтому ждать нечем не рискуем.
+  if(что==='ушла'||что==='в низ колоды'){
+    // Порядок важен: двойник снимается с ЕЩЁ СТОЯЩЕЙ карточки, и только потом
+    // рисуется новая — иначе копировать было бы нечего.
+    deckComeNext=deckGhost();
+    topicsRender();
+    return что;
+  }
   if(что||гасла) topicsRender();
   return что;
 }
@@ -1817,12 +1992,25 @@ topicsBox.addEventListener('click',ev=>{
 // на хвост `deck27` отвечает «Такой ссылки я не знаю» (`bot/deeplink.go`,
 // `linkReply`). Пока имя бота не доедет до страницы, а бот не выучит хвост,
 // ссылка открывает ТУ ЖЕ страницу с нужной колодой — в браузере у получателя.
+// В КЛИЕНТЕ ЛИ МЫ — СУДИТСЯ `platform`, А НЕ НАЛИЧИЕМ МЕТОДА (замерено 16.12:
+// вне клиента `openTelegramLink` существует функцией, но ничего не делает,
+// `platform` при этом «unknown», а `initData` пуст).
+function deckInClient(){
+  try{
+    const w=globalThis.Telegram&&Telegram.WebApp;
+    return !!(w&&w.platform&&w.platform!=='unknown');
+  }catch(e){ return false; }
+}
 function deckShareLink(num){
-  // ССЫЛКА В МИНИ-ПРИЛОЖЕНИЕ — ТОЛЬКО КОГДА ИЗВЕСТНО ИМЯ БОТА. Хвост `start`
+  // ССЫЛКА В МИНИ-ПРИЛОЖЕНИЕ — КОГДА ИЗВЕСТНО ИМЯ БОТА, ОТКУДА БЫ ОНО НИ
+  // ПРИШЛО: из адреса (свежая кнопка) или из `bot.json` (всегда). Хвост `start`
   // тот же, что маршрут страницы (`deck<номер>`): бот его выучил
   // (`bot/deeplink.go`, `deckTail`) и отвечает карточкой колоды с кнопкой.
+  // В ТЕЛЕГРАМЕ — ВСЕГДА ТЕЛЕГРАМНАЯ, ВНЕ ЕГО — ЧЕСТНАЯ БРАУЗЕРНАЯ (условие pm):
+  // человек делится темой из переписки, и там ссылка обязана открывать
+  // мини-приложение; а в браузере обещать приложение незачем.
   const bot=pageBotName();
-  if(bot) return 'https://t.me/'+bot+'?start=deck'+num;
+  if(bot&&deckInClient()) return 'https://t.me/'+bot+'?start=deck'+num;
   let base='';
   try{
     const l=globalThis.location;
@@ -1884,8 +2072,9 @@ function deckShareSay(num){
   // имени нет.
   deckShareLast.куда=deckShareLast.link.indexOf('https://t.me/')===0?'мини-приложение':'браузер';
   if(deckShareLast.куда==='браузер'){
-    deckShareLast.said+=' Она откроется в браузере: имя бота странице не передали, '+
-      'откройте словарик из переписки с ботом — и ссылка будет вести в приложение.';
+    deckShareLast.said+=deckInClient()
+      ? ' Она откроется в браузере: имени бота у страницы нет — ни в адресе, ни в bot.json рядом со страницей.'
+      : ' Она откроется в браузере. Чтобы ссылка вела в приложение, поделитесь темой из словарика, открытого в телеграме.';
   }
   const box=topicsBox.querySelector?topicsBox.querySelector('[data-share-box]'):null;
   const html='<b>'+esc(deckShareLast.said)+'</b>'+
@@ -1906,6 +2095,10 @@ globalThis.deckApi={start:deckStart,stop:deckStop,gesture:deckGesture,swipe:deck
   lean:deckLean, move:deckMove, leanOff:deckLeanOff,
   hints:on=>{deckHintsOn=!!on; return deckHintsOn;}, hintsOn:()=>deckHintsOn,
   shareLink:deckShareLink, share:deckShareDo, shared:()=>deckShareLast,
+  flyMs:()=>DECK_FLY_MS, motionOk:deckMotionOk, inClient:deckInClient,
+  botName:pageBotName,
+  ghosts:()=>{ try{ return topicsBox.querySelectorAll('.deckghost').length; }catch(e){ return -1; } },
+  ghostsMade:()=>deckGhostsMade,
   route:()=>pageRoute, routeFrom:pageRouteFrom,
   point:(x,y)=>deckDown(x,y)};
 
@@ -1969,6 +2162,11 @@ function pageRouteFrom(s){
   // разные (наряд pm 16.12 по словам человека).
   const md=/^deck=?(\d+)$/.exec(h);
   if(md) return {tab:'topics',deck:+md[1]};
+  // КОЛОДА СВОЕЙ ТЕМЫ — ОТДЕЛЬНОЕ СЛОВО, как и у бота (#673): `deckown3`.
+  // Номер у своей темы свой, с номерами уроков автора он не пересекается, а
+  // разбирать их одним «умным» правилом значило бы спутать их молча.
+  const mo=/^deckown=?(\d+)$/.exec(h);
+  if(mo) return {tab:'topics',deckOwn:+mo[1]};
   return {};
 }
 // Адрес читается ОСТОРОЖНО: страницу поднимают приборы в node, где `location`
@@ -1992,16 +2190,41 @@ function pageGo(){
 //
 // Пусто — страницу открыли не из бота (прямой адрес, старая ссылка): тогда
 // ссылка «поделиться» честно говорит, что откроется в браузере.
+// ИМЯ СУДИТСЯ ПО ВИДУ, А НЕ ПО ИСТОЧНИКУ: откуда бы оно ни пришло, из него
+// строится ссылка, которую человек отправит другим людям.
+function pageBotNameOk(nm){
+  const s=String(nm||'').trim();
+  return /^[A-Za-z0-9_]{3,64}$/.test(s)?s:'';
+}
+// ИМЯ ИЗ АДРЕСА — ПЕРВЫЙ ИСТОЧНИК, НО НЕ ЕДИНСТВЕННЫЙ, И ВОТ ЦЕНА ЖИВОГО
+// ЗАМЕРА (находка человека 16.12: поделился с телефона и получил браузерную
+// ссылку).
+//
+// Всякий адрес, однажды отданный телеграму, — замороженный артефакт тогдашней
+// сборки: кнопка в УЖЕ ОТПРАВЛЕННОМ сообщении не обновляется никогда, и
+// мини-приложение, открытое ею, нашего довода `bot=` не видит вовсе. Поэтому
+// рядом со страницей лежит `bot.json`: его пишет сам бот (`getMe` при подъёме)
+// и возит выкладка тем же кругом, что запас блоков. Адрес — быстрый источник,
+// файл — нестареющий; имя одно и то же, второго перечня не заводится.
+let pageBotFile='';
 function pageBotName(){
   let q='';
-  try{ q=(globalThis.location&&location.search)||''; }catch(e){ return ''; }
+  try{ q=(globalThis.location&&location.search)||''; }catch(e){ q=''; }
   const m=/[?&]bot=([^&#]*)/.exec(q);
-  if(!m) return '';
-  const nm=decodeURIComponent(m[1].replace(/\+/g,' ')).trim();
-  // ИМЯ СУДИТСЯ ПО ВИДУ, А НЕ ПО НАЛИЧИЮ: в адрес может прилететь что угодно, а
-  // мы строим из него ссылку, которую человек отправит другим.
-  return /^[A-Za-z0-9_]{3,64}$/.test(nm)?nm:'';
+  const изАдреса=m?pageBotNameOk(decodeURIComponent(m[1].replace(/\+/g,' '))):'';
+  return изАдреса||pageBotFile;
 }
+// Файл читается тем же способом, что словарь. Его отсутствие — не беда:
+// страница тогда не обещает телеграмную ссылку, и это сказано человеку словами.
+function pageBotFetch(){
+  try{
+    if(!globalThis.fetch) return;
+    fetch('bot.json?'+Date.now()).then(r=>r.ok?r.json():null).then(d=>{
+      pageBotFile=pageBotNameOk(d&&d.bot);
+    }).catch(()=>{});
+  }catch(e){}
+}
+pageBotFetch();
 // routeLessons — какие номера в этой версии есть, ТОЙ ЖЕ МЕРКОЙ, которой
 // маршрут их ищет: иначе перечень обещал бы не то, что открывается.
 function routeLessons(d){
@@ -2051,6 +2274,30 @@ function pageRouteApply(){
   // КОЛОДА ПО ССЫЛКЕ — ТА ЖЕ ТЕМА, ЧТО ОТКРЫЛ БЫ ЧЕЛОВЕК РУКАМИ, и собирается
   // она тем же путём: открыть тему, затем колоду. Своего способа собрать колоду
   // маршрут не имеет — иначе их стало бы два.
+  // КОЛОДА СВОЕЙ ТЕМЫ — ТЕМ ЖЕ ПУТЁМ, что и колода урока, только по своему
+  // номеру. Разбор имён — один (`pageRouteFrom`), сбор колоды — один
+  // (`deckStart`); разное здесь только то, ЧЕМ ищем тему.
+  if(pageRoute.deckOwn){
+    if(!data) return;                 // словарь ещё в пути — придём сюда с ним
+    routeDone=true;
+    pageTab('topics');
+    const secs=topicScope();
+    const j=secs.findIndex(S=>S&&S.own&&+S.n===pageRoute.deckOwn);
+    if(j<0){
+      // ОТКАЗ ПО СУЩЕСТВУ, как у бота: своих тем может не быть вовсе, а может
+      // не быть ЭТОЙ — это разные вещи, и человек вправе их различать.
+      const свои=secs.filter(S=>S&&S.own);
+      routeSay(свои.length
+        ? ('Своей темы с номером '+pageRoute.deckOwn+' здесь нет. Есть: '+
+           свои.map(S=>S.n+' — «'+(S.title_ru||'без названия')+'»').join(', '))
+        : 'Своих тем в этой версии словарика ещё нет — пришлите боту заголовок и слова под ним.');
+      return;
+    }
+    topicOpened=j;
+    deckStart(secs,j);
+    topicsRender();
+    return;
+  }
   if(pageRoute.deck){
     if(!data) return;                 // словарь ещё в пути — придём сюда с ним
     routeDone=true;
