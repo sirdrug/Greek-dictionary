@@ -130,12 +130,36 @@ main{padding:0 14px 40px}
    Кому движение выключено системой — без полёта вовсе (ниже). */
 /* Двойник лежит поверх своего места и жестов НЕ ЛОВИТ: палец всегда на
    настоящей карточке. Коробка экрана тем для этого — точка отсчёта. */
-#topicsBox{position:relative}
+/* СЛОЙ ДВОЙНИКОВ ЛЕЖИТ ВНЕ `topicsBox`, И ЭТО НЕ АККУРАТНОСТЬ, А РАБОТА.
+   Находка человека (16.12): анимации не видел никто. Двойник приклеивался В
+   `topicsBox`, а следом шла перерисовка `topicsBox.innerHTML=…` — то есть
+   двойник умирал в том же синхронном блоке, ДО первой отрисовки. Снаружи это
+   выглядит как мгновенная смена карточки, а прибор зеленел, потому что считал
+   СОЗДАНИЕ двойников, а не их видимость.
+   Теперь слой — сосед `topicsBox` внутри экрана тем: перерисовка его не
+   касается вовсе. Перспектива и точка отсчёта координат тоже здесь. */
+#topics{position:relative}
+#deckGhosts{position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:none;
+            perspective:900px}
 .deckghost{position:absolute;pointer-events:none;margin:0;background:var(--bg)}
 .deck.fly{animation:dfly .24s ease-in forwards}
 @keyframes dfly{from{transform:translateY(0);opacity:1}
   to{transform:translateY(-120%);opacity:0}}
 .deck.come{animation:dcome .18s ease-out}
+/* ПЕРЕВОРОТ — ТОЖЕ ДВИЖЕНИЕ, И ОНО ГЛАВНОЕ ПО ЧАСТОТЕ: вправо и влево человек
+   смахивает в девяти случаях из десяти, и прежде карточка менялась мгновенно.
+     уходит сторона  130 мс · ease-in  · поворот 0 -> -90°, прозрачность 1 -> 0
+     приходит новая  150 мс · ease-out · поворот 90° -> 0, прозрачность 0,4 -> 1
+   Поворот вокруг вертикали, как у настоящей карточки; перспектива на коробке,
+   иначе поворот читается как сплющивание (перспектива стоит у коробки выше,
+   рядом с её `position`: два правила об одном виде разошлись бы молча). */
+.deck.flipaway{animation:dflipaway .13s ease-in forwards;transform-origin:50% 50%}
+@keyframes dflipaway{from{transform:rotateY(0);opacity:1}
+  to{transform:rotateY(-90deg);opacity:0}}
+.deck.flipin{animation:dflipin .15s ease-out;transform-origin:50% 50%}
+@keyframes dflipin{from{transform:rotateY(90deg);opacity:.4}
+  to{transform:rotateY(0);opacity:1}}
+@media (prefers-reduced-motion: reduce){.deck.flipaway,.deck.flipin{animation:none}}
 @keyframes dcome{from{transform:translateY(14px);opacity:.35}
   to{transform:translateY(0);opacity:1}}
 @media (prefers-reduced-motion: reduce){.deck.fly,.deck.come{animation:none}}
@@ -411,7 +435,7 @@ footer{color:var(--g);font-size:12px;padding:14px;border-top:1px solid var(--lin
      открыть ничего) значило бы оставить человека гадать, дошла ли ссылка. -->
 <div id="routeNote" class="hint" hidden></div>
 <main id="dict"><div id="out"></div></main>
-<main id="topics" hidden><div id="topicsBox"></div></main>
+<main id="topics" hidden><div id="topicsBox"></div><div id="deckGhosts"></div></main>
 <main id="trainer" hidden><div id="trainerBox"></div></main>
 <main id="exam" hidden><div id="examBox"></div></main>
 <footer id="foot"></footer>
@@ -943,6 +967,20 @@ function say(text){
 //
 // `r.text()` вместо `r.json()` нарочно: разбор отделён от получения, и в
 // сообщение попадает ДЛИНА полученного — «0 байт» само называет беду.
+// СВОИ ТЕМЫ СПРАШИВАЮТСЯ СВОИМ ЗАПРОСОМ И НЕ ЗАВИСЯТ ОТ СЛОВАРЯ.
+//
+// Стояло внутри ветки «словарь годен», и это было неверно дважды: своих тем у
+// словаря не спрашивают (файл другой), а при негодном словаре признак «темы
+// прочитаны» не выставлялся никогда — маршрут своей темы ждал бы вечно, и мой
+// же прибор на пустых данных висел до своего предела (поймано его прогоном).
+ownAsk().then(ts=>{
+  ownTopics=ts||[];
+  ownLoaded=true;
+  if(ownTopics.length && !document.getElementById('topics').hidden) topicsRender();
+  // Маршрут мог ждать именно своих тем: `deckown3` приходит раньше, чем они
+  // прочитаны, и без этого зова открыл бы отказ «своих тем нет».
+  pageRouteApply();
+});
 fetch('dict.json?'+Date.now()).then(
   r=>{
     if(!r.ok){ say('Не удалось загрузить словарь: файл dict.json не получен (HTTP '+r.status+').'); return; }
@@ -998,17 +1036,6 @@ fetch('dict.json?'+Date.now()).then(
       // вкладке. Теперь данные будят ждущих сами, и у вкладки нет обязанности
       // угадывать, пришли ли они.
       pageDataArrived();
-      // СВОИ ТЕМЫ СПРАШИВАЮТСЯ СВОИМ ЗАПРОСОМ, И СЛОВАРЬ ИХ НЕ ЖДЁТ: файла
-      // может не быть вовсе (своих тем не заводили), и держать из-за этого
-      // показ словаря значило бы менять работающее на необязательное.
-      ownAsk().then(ts=>{
-        ownTopics=ts||[];
-        ownLoaded=true;
-        if(ownTopics.length && !document.getElementById('topics').hidden) topicsRender();
-        // Маршрут мог ждать именно своих тем: `deckown3` приходит раньше, чем
-        // они прочитаны, и без этого зова открыл бы отказ «своих тем нет».
-        pageRouteApply();
-      });
       try{ render(''); }
       catch(e){
         say('Словарь загружен, но эта страница его не прочитала. Если она '+
@@ -1721,8 +1748,8 @@ function deckCardKey(card){
 function deckStop(){
   // Двойники снимаем сами: человек ушёл из колоды, и доигрывать полёт некому.
   try{
-    const тени=topicsBox.querySelectorAll?topicsBox.querySelectorAll('.deckghost'):[];
-    for(let i=0;i<тени.length;i++) тени[i].remove();
+    const слой=document.getElementById('deckGhosts');
+    if(слой) слой.innerHTML='';
   }catch(e){}
   deckComeNext=false;
   deck=null;
@@ -1765,7 +1792,7 @@ function deckCardHTML(карта,side,kind,hints){
   let cls='card deck';
   // «ВЫЕЗЖАЕТ» — ОДИН РАЗ НА СВЕЖУЮ КАРТОЧКУ, сразу после полёта предыдущей:
   // иначе карточка дёргалась бы на каждой перерисовке (переворот, подсветка).
-  if(deckComeNext){ cls+=' come'; deckComeNext=false; }
+  if(deckComeNext){ cls+=' '+deckComeNext; deckComeNext=false; }
   if(h2.wob) cls+=' wob';
   // ИМЯ КЛАССА ПОДСВЕТКИ БЕРЁТСЯ ИЗ ОДНОГО ПЕРЕЧНЯ (`DECK_LEAN_CLS`): его же
   // ставит и снимает `deckLeanPaint` на живой карточке, и разойтись им негде.
@@ -1843,6 +1870,7 @@ function deckDown(x,y){ if(deck) deckPoint={x:x,y:y}; }
 //      и считается сам по себе. Полёт — украшение, и он не вправе ни потерять
 //      ответ человека, ни посчитать его дважды.
 const DECK_FLY_MS=240;      // столько же, сколько в стилях (.deck.fly)
+const DECK_FLIP_MS=130;     // столько же, сколько в стилях (.deck.flipaway)
 let deckComeNext=false, deckGhostsMade=0;
 // Движение выключено системой — летать нельзя: карточка обязана просто смениться.
 function deckMotionOk(){
@@ -1863,24 +1891,35 @@ function deckMotionOk(){
 // Поэтому летит ДВОЙНИК ушедшей карточки (`cloneNode`), а настоящая разметка
 // перерисовывается сразу. Двойник жестов не ловит (`pointer-events:none`) и
 // снимается сам; сколько бы их ни летело, счёт считает состояние, а не полёт.
-function deckGhost(){
+// $1 — РОД ДВИЖЕНИЯ: «улёт» (карточка ушла из колоды или в её низ) или
+// «переворот» (сторона сменилась). Возвращает имя класса для НОВОЙ карточки или
+// пустую строку, если движения не будет вовсе.
+//
+// ЧЕЛОВЕК СМОТРЕЛ НА НЕПОДВИЖНУЮ КАРТОЧКУ, И ЭТО НАША ЦЕНА (16.12): полёт стоял
+// ТОЛЬКО на уносе, а в обычной работе человек смахивает вправо и влево — там
+// переворот, и он происходил мгновенно. То есть в девяти случаях из десяти
+// движения не было вовсе, а клетка честно зеленела: она мерила полёт там, где
+// он был. Теперь движение есть у КАЖДОГО исхода, и клетка проверяет каждый.
+function deckGhost(род){
   const card=topicsBox.querySelector?topicsBox.querySelector('[data-deck="карта"]'):null;
-  if(!card||!deckMotionOk()||!globalThis.setTimeout||!card.cloneNode) return false;
+  const слой=globalThis.document&&document.getElementById?document.getElementById('deckGhosts'):null;
+  if(!card||!слой||!deckMotionOk()||!globalThis.setTimeout||!card.cloneNode) return false;
   let r=null, rb=null;
-  try{ r=card.getBoundingClientRect(); rb=topicsBox.getBoundingClientRect(); }catch(e){ return false; }
+  try{ r=card.getBoundingClientRect(); rb=слой.getBoundingClientRect(); }catch(e){ return false; }
   if(!r||!rb) return false;
   const тень=card.cloneNode(true);
   тень.removeAttribute('data-deck');          // жестов не ловит и в замерах не двоится
-  тень.className='card deck deckghost fly';
+  тень.className='card deck deckghost '+(род==='переворот'?'flipaway':'fly');
   тень.style.left=Math.round(r.left-rb.left)+'px';
   тень.style.top=Math.round(r.top-rb.top)+'px';
   тень.style.width=Math.round(r.width)+'px';
-  topicsBox.appendChild(тень);
+  слой.appendChild(тень);
   // СЧЁТ СОЗДАННЫХ ДВОЙНИКОВ — ДЛЯ ЗАМЕРА: сам двойник живёт 300 мс и к приходу
   // прибора его уже нет, а «на каждый уход — ровно один полёт» проверить надо.
   deckGhostsMade++;
-  setTimeout(()=>{ try{ тень.remove(); }catch(e){} },DECK_FLY_MS+60);
-  return true;
+  setTimeout(()=>{ try{ тень.remove(); }catch(e){} },
+    (род==='переворот'?DECK_FLIP_MS:DECK_FLY_MS)+60);
+  return род==='переворот'?'flipin':'come';
 }
 function deckUp(x,y){
   if(!deck||!deckPoint) return '';
@@ -1891,10 +1930,16 @@ function deckUp(x,y){
   const гасла=deckLeanOff();
   // КАРТОЧКА УШЛА — ОНА УЛЕТАЕТ, А НОВАЯ ВЫЕЗЖАЕТ. Перерисовка ждёт конца
   // полёта; состояние уже новое, поэтому ждать нечем не рискуем.
+  // ДВИЖЕНИЕ У КАЖДОГО ИСХОДА, И ПОРЯДОК ВЕЗДЕ ОДИН: двойник снимается с ЕЩЁ
+  // СТОЯЩЕЙ карточки, и только потом рисуется новая — иначе копировать было бы
+  // нечего. Под пальцем при этом ничего не пересобирается: палец уже отпущен.
   if(что==='ушла'||что==='в низ колоды'){
-    // Порядок важен: двойник снимается с ЕЩЁ СТОЯЩЕЙ карточки, и только потом
-    // рисуется новая — иначе копировать было бы нечего.
-    deckComeNext=deckGhost();
+    deckComeNext=deckGhost('улёт');
+    topicsRender();
+    return что;
+  }
+  if(что==='переворот'){
+    deckComeNext=deckGhost('переворот');
     topicsRender();
     return что;
   }
@@ -2112,9 +2157,9 @@ globalThis.deckApi={start:deckStart,stop:deckStop,gesture:deckGesture,swipe:deck
   lean:deckLean, move:deckMove, leanOff:deckLeanOff,
   hints:on=>{deckHintsOn=!!on; return deckHintsOn;}, hintsOn:()=>deckHintsOn,
   shareLink:deckShareLink, share:deckShareDo, shared:()=>deckShareLast,
-  flyMs:()=>DECK_FLY_MS, motionOk:deckMotionOk, inClient:deckInClient,
+  flyMs:()=>DECK_FLY_MS, flipMs:()=>DECK_FLIP_MS, motionOk:deckMotionOk, inClient:deckInClient,
   botName:pageBotName,
-  ghosts:()=>{ try{ return topicsBox.querySelectorAll('.deckghost').length; }catch(e){ return -1; } },
+  ghosts:()=>{ try{ return document.getElementById('deckGhosts').querySelectorAll('.deckghost').length; }catch(e){ return -1; } },
   ghostsMade:()=>deckGhostsMade,
   route:()=>pageRoute, routeFrom:pageRouteFrom,
   point:(x,y)=>deckDown(x,y)};
