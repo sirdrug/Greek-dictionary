@@ -24,6 +24,12 @@ h1{margin:0 0 8px;font-size:19px;color:var(--p)}
    font-size:16px;outline:none}
 #q:focus{border-color:var(--p)}
 .hint{color:var(--g);font-size:12px;margin:6px 2px 0}
+/* СЛУЖЕБНАЯ СТРОКА — НЕ УДАЛЕНА, А УБРАНА С ГЛАЗ (наряд pm 16.12, слова
+   человека: «это наша отладка, человеку она ни к чему»). Она нужна нам, когда
+   что-то не сходится, и на ней держатся замеры «страница уехала» и «версия та
+   самая»: приборы читают `textContent`, которому `display:none` не мешает.
+   Удалить её значило бы ослепить приборы ради вида. */
+#self{display:none}
 main{padding:0 14px 40px}
 .les{margin:16px 0 6px;background:var(--p);color:#fff;border-radius:7px;padding:7px 10px;
      cursor:pointer;scroll-margin-top:96px}
@@ -81,6 +87,15 @@ main{padding:0 14px 40px}
    местах по-разному. Стрелок и подсветки здесь нет нарочно (заход 3). */
 .deckgo{border:1px solid var(--p);background:var(--p);color:#fff;border-radius:9px;
         padding:7px 12px;font-size:14px;cursor:pointer;margin:12px 0 2px 8px}
+/* «Поделиться» — та же мерка, что у входа в колоду, но вид второстепенный:
+   рамка вместо заливки. Главное действие темы — колода, а не ссылка. */
+.share{border:1px solid var(--p);background:var(--bg);color:var(--p);border-radius:9px;
+       padding:7px 12px;font-size:14px;cursor:pointer;margin:12px 0 2px 8px}
+.sharebox{margin:10px 0 2px;padding:9px 11px;border:1px solid var(--line);border-radius:9px;
+          font-size:13.5px;word-break:break-all;background:var(--bg)}
+.sharebox b{display:block;font-size:13px;color:var(--g);font-weight:400;margin-bottom:4px}
+.sharebox input{width:100%;font:inherit;font-size:13px;padding:6px 8px;border:1px solid var(--line);
+                border-radius:7px;background:var(--bg);color:var(--d)}
 /* ПОДСКАЗКИ КОЛОДЫ (заход 3, наряд pm 16.12): стрелочки, качание новой
    карточки и подсветка ПО НАПРАВЛЕНИЮ движения.
    ЦВЕТА — ТОЛЬКО ИЗ НЫНЕШНЕЙ ПАЛИТРЫ: зелёный и красный те же, что у вариантов
@@ -1415,6 +1430,9 @@ function topicOneHTML(secs,i){
   // темы, и человек сперва видит, что в ней лежит (заход 2, dev-2).
   return '<button class="back" type="button" data-topic="назад">← Все темы</button>'+
     '<button class="deckgo" type="button" data-deck="пуск">Колода: листать карточками</button>'+
+    // ПОДЕЛИТЬСЯ ТЕМОЙ — ЗДЕСЬ ЖЕ, РЯДОМ С КОЛОДОЙ: человек просил ссылку,
+    // по которой откроется КОЛОДА этой темы, и просил её из открытой темы.
+    '<button class="share" type="button" data-share="'+esc(S.num)+'">Поделиться темой</button>'+
     '<div class="les"><b>'+esc(barText(S))+'</b>'+
     ((S.title_ru||'')?'<span>'+esc(S.title_ru)+'</span>':'')+'</div>'+
     (ws.length?ws.map(e=>entry(e,i)).join('')
@@ -1773,12 +1791,111 @@ topicsBox.addEventListener('mousedown',ev=>{ deckDown(ev.clientX,ev.clientY); })
 // ПУСК И ВЫХОД — КНОПКОЙ, А НЕ ЖЕСТОМ: жесты принадлежат карточке, и вход в
 // колоду, сделанный тем же движением, отнимал бы у человека первый ответ.
 topicsBox.addEventListener('click',ev=>{
+  // «ПОДЕЛИТЬСЯ» ЖМЁТСЯ ТЕМ ЖЕ СЛУШАТЕЛЕМ: свой обработчик на кнопку был бы
+  // вторым носителем одного действия (то же решение, что у пуска колоды).
+  const sh=ev.target&&ev.target.closest?ev.target.closest('[data-share]'):null;
+  if(sh){ deckShareDo(sh.getAttribute('data-share')); return; }
   const t=ev.target&&ev.target.closest?ev.target.closest('[data-deck]'):null;
   if(!t) return;
   const v=t.getAttribute('data-deck');
   if(v==='пуск'){ deckStart((data||{}).sections||[],topicOpened); topicsRender(); return; }
   if(v==='назад'){ deckStop(); topicsRender(); }
 });
+// ───────────────────────── ПОДЕЛИТЬСЯ ТЕМОЙ (наряд pm 16.12, слова человека)
+//
+// Человек: «нет возможности поделиться темой так, чтобы скопировалась ссылка,
+// при переходе по которой открывалась бы колода этой темы».
+//
+// ССЫЛКА СТРОИТСЯ ИЗ СОБСТВЕННОГО АДРЕСА СТРАНИЦЫ, а не из вписанного имени:
+// страницу выкладывают в одно место, и вписанный адрес разошёлся бы с ним молча.
+// Маршрут в ней — тот самый `go=deck<номер>`, который читает `pageRouteFrom`:
+// одно имя на ссылку и на разбор.
+//
+// ЧЕГО ЭТА ССЫЛКА НЕ УМЕЕТ, И ЭТО НАЗВАНО ЗДЕСЬ: вести в МИНИ-ПРИЛОЖЕНИЕ она не
+// может. Для этого нужна ссылка `t.me/<бот>?start=deck<N>`, а у страницы нет
+// имени бота — его нет ни в данных, ни в адресе, ни в `initData`; и бот сегодня
+// на хвост `deck27` отвечает «Такой ссылки я не знаю» (`bot/deeplink.go`,
+// `linkReply`). Пока имя бота не доедет до страницы, а бот не выучит хвост,
+// ссылка открывает ТУ ЖЕ страницу с нужной колодой — в браузере у получателя.
+function deckShareLink(num){
+  // ССЫЛКА В МИНИ-ПРИЛОЖЕНИЕ — ТОЛЬКО КОГДА ИЗВЕСТНО ИМЯ БОТА. Хвост `start`
+  // тот же, что маршрут страницы (`deck<номер>`): бот его выучил
+  // (`bot/deeplink.go`, `deckTail`) и отвечает карточкой колоды с кнопкой.
+  const bot=pageBotName();
+  if(bot) return 'https://t.me/'+bot+'?start=deck'+num;
+  let base='';
+  try{
+    const l=globalThis.location;
+    base=((l&&l.origin)||'')+((l&&l.pathname)||'');
+  }catch(e){ base=''; }
+  if(!base) base='index.html';
+  return base+'?go=deck'+num;
+}
+// КАК ИМЕННО ССЫЛКА ПОПАЛА ЧЕЛОВЕКУ В РУКИ — ЗАПИСЫВАЕТСЯ, а не угадывается:
+// в разных клиентах срабатывает разное, и прибор обязан мерить то, что вышло, а
+// не то, на что мы надеялись.
+let deckShareLast={num:'',link:'',how:'',said:''};
+function deckShareDo(num){
+  const link=deckShareLink(num);
+  deckShareLast={num:String(num),link:link,how:'',said:''};
+  // 1) ТЕЛЕГРАМ — ЕГО ЖЕ СПОСОБОМ: окно «переслать» с готовой ссылкой.
+  //
+  // СУДИМ ПО КЛИЕНТУ, А НЕ ПО НАЛИЧИЮ МЕТОДА, и это замер, а не осторожность:
+  // `telegram-web-app.js` подключён всегда, и ВНЕ клиента `openTelegramLink`
+  // тоже существует функцией — но ничего не делает (замерено: `platform`
+  // = «unknown», `initData` пуст, метод на месте). Поверив методу, мы сказали бы
+  // человеку «открыл окно Поделиться», не открыв ничего.
+  try{
+    const w=globalThis.Telegram&&Telegram.WebApp;
+    const вклиенте=!!(w&&w.platform&&w.platform!=='unknown');
+    if(вклиенте&&typeof w.openTelegramLink==='function'){
+      w.openTelegramLink('https://t.me/share/url?url='+encodeURIComponent(link)+
+        '&text='+encodeURIComponent('Колода темы из словарика'));
+      deckShareLast.how='телеграм';
+    }
+  }catch(e){}
+  // 2) БУФЕР — где он есть и где страница отдана по https (иначе его нет вовсе).
+  if(!deckShareLast.how){
+    try{
+      const c=globalThis.navigator&&navigator.clipboard;
+      if(c&&typeof c.writeText==='function'){
+        c.writeText(link).then(()=>{ deckShareLast.how='буфер'; deckShareSay(num); },
+                               ()=>{ deckShareLast.how='только текст'; deckShareSay(num); });
+        deckShareLast.how='буфер (просим)';
+      }
+    }catch(e){}
+  }
+  // 3) МОЛЧАЛИВОГО ОТКАЗА НЕТ: ссылка в любом случае показывается текстом, и её
+  // можно выделить и скопировать руками — это условие наряда.
+  if(!deckShareLast.how) deckShareLast.how='только текст';
+  deckShareSay(num);
+  return deckShareLast;
+}
+function deckShareSay(num){
+  const l=deckShareLast.link;
+  const как=deckShareLast.how;
+  deckShareLast.said=(как==='телеграм')?'Открыл окно «Поделиться» — выберите, кому отправить.'
+    :(как==='буфер')?'Ссылка скопирована. Её можно вставить в переписку.'
+    :(как==='буфер (просим)')?'Копирую ссылку…'
+    :'Скопировать сам не могу — ссылка ниже, выделите и скопируйте.';
+  // КУДА ВЕДЁТ ССЫЛКА — СКАЗАНО ЧЕЛОВЕКУ, А НЕ ПОДМЕНЕНО МОЛЧА (условие pm):
+  // без имени бота она открывает страницу в браузере, и обещать мини-приложение
+  // нельзя. Имя приходит от самого бота; открыли страницу прямым адресом —
+  // имени нет.
+  deckShareLast.куда=deckShareLast.link.indexOf('https://t.me/')===0?'мини-приложение':'браузер';
+  if(deckShareLast.куда==='браузер'){
+    deckShareLast.said+=' Она откроется в браузере: имя бота странице не передали, '+
+      'откройте словарик из переписки с ботом — и ссылка будет вести в приложение.';
+  }
+  const box=topicsBox.querySelector?topicsBox.querySelector('[data-share-box]'):null;
+  const html='<b>'+esc(deckShareLast.said)+'</b>'+
+    '<input data-share-link type="text" readonly value="'+esc(l)+'">';
+  if(box){ box.innerHTML=html; return; }
+  const place=topicsBox.querySelector?topicsBox.querySelector('.les'):null;
+  const div='<div class="sharebox" data-share-box>'+html+'</div>';
+  if(place&&place.insertAdjacentHTML) place.insertAdjacentHTML('afterend',div);
+  else topicsBox.innerHTML=topicsBox.innerHTML+div;
+}
 globalThis.deckApi={start:deckStart,stop:deckStop,gesture:deckGesture,swipe:deckSwipe,
   html:deckHTML,foot:deckFootText,build:deckBuild,state:()=>deck,
   plural:deckPlural,forms:deckForms,syn:deckSyn,ru:deckRu,
@@ -1788,6 +1905,8 @@ globalThis.deckApi={start:deckStart,stop:deckStop,gesture:deckGesture,swipe:deck
   // что красиво, скажет человек. Расчёт за рендер мы не выдаём.
   lean:deckLean, move:deckMove, leanOff:deckLeanOff,
   hints:on=>{deckHintsOn=!!on; return deckHintsOn;}, hintsOn:()=>deckHintsOn,
+  shareLink:deckShareLink, share:deckShareDo, shared:()=>deckShareLast,
+  route:()=>pageRoute, routeFrom:pageRouteFrom,
   point:(x,y)=>deckDown(x,y)};
 
 function pageTab(name){
@@ -1843,6 +1962,13 @@ function pageRouteFrom(s){
   // решётках стоит `#t=27`. Разбор один на оба — второй разошёлся бы с первым.
   const m=/^t=?(\d+)$/.exec(h);
   if(m) return {tab:'dict',lesson:+m[1]};
+  // КОЛОДА ТЕМЫ — ТО ЖЕ ИМЯ В ТОЙ ЖЕ МАНЕРЕ: `deck27` (и `deck=27` в старой
+  // решётке), рядом с `t27`. Второго разбора нет и второго перечня имён нет:
+  // человек просил ссылку, по которой откроется КОЛОДА темы, а `t27`
+  // по-прежнему открывает её слова в словаре — это разные вещи, и имена у них
+  // разные (наряд pm 16.12 по словам человека).
+  const md=/^deck=?(\d+)$/.exec(h);
+  if(md) return {tab:'topics',deck:+md[1]};
   return {};
 }
 // Адрес читается ОСТОРОЖНО: страницу поднимают приборы в node, где `location`
@@ -1857,6 +1983,25 @@ function pageGo(){
   const m=/[?&]go=([^&#]*)/.exec(q);
   return m?decodeURIComponent(m[1].replace(/\+/g,' ')):'';
 }
+// pageBotName — НАШЕ ИМЯ В ТЕЛЕГРАМЕ, ПРИЕХАВШЕЕ ТЕМ ЖЕ ПУТЁМ, ЧТО АДРЕС.
+//
+// Бот знает его от `getMe` при запуске и дописывает к адресу страницы рядом со
+// штампом версии и маршрутом (`bot/deeplink.go`, `pageAddr`). Второго носителя
+// имени нет: ни файла, ни поля в данных, ни вписанной строки — иначе имя
+// разошлось бы с живым ботом молча (условие наряда pm 16.12).
+//
+// Пусто — страницу открыли не из бота (прямой адрес, старая ссылка): тогда
+// ссылка «поделиться» честно говорит, что откроется в браузере.
+function pageBotName(){
+  let q='';
+  try{ q=(globalThis.location&&location.search)||''; }catch(e){ return ''; }
+  const m=/[?&]bot=([^&#]*)/.exec(q);
+  if(!m) return '';
+  const nm=decodeURIComponent(m[1].replace(/\+/g,' ')).trim();
+  // ИМЯ СУДИТСЯ ПО ВИДУ, А НЕ ПО НАЛИЧИЮ: в адрес может прилететь что угодно, а
+  // мы строим из него ссылку, которую человек отправит другим.
+  return /^[A-Za-z0-9_]{3,64}$/.test(nm)?nm:'';
+}
 // routeLessons — какие номера в этой версии есть, ТОЙ ЖЕ МЕРКОЙ, которой
 // маршрут их ищет: иначе перечень обещал бы не то, что открывается.
 function routeLessons(d){
@@ -1866,9 +2011,21 @@ function routeLessons(d){
 // СПЕРВА ЗАПРОС, И ТОЛЬКО ПОТОМ РЕШЁТКА: из телеграма доезжает запрос, из
 // старой переписки — решётка. Знакомого маршрута в запросе нет — смотрим
 // решётку, как смотрели всегда.
+// СТАРТОВЫЙ ДОВОД МИНИ-ПРИЛОЖЕНИЯ — ТРЕТИЙ НОСИТЕЛЬ АДРЕСА, НО НЕ ТРЕТИЙ
+// ПЕРЕЧЕНЬ ИМЁН: прямая ссылка вида `t.me/<бот>/<приложение>?startapp=deck27`
+// доставляет хвост не в запрос, а в `initDataUnsafe.start_param`. Разбирается
+// он ТЕМ ЖЕ `pageRouteFrom`, поэтому новых имён не заводится ни одного.
+function pageStartParam(){
+  try{
+    const w=globalThis.Telegram&&Telegram.WebApp;
+    return (w&&w.initDataUnsafe&&w.initDataUnsafe.start_param)||'';
+  }catch(e){ return ''; }
+}
 const pageRoute=(function(){
   const fromQuery=pageRouteFrom(pageGo());
-  return fromQuery.tab?fromQuery:pageRouteFrom(pageHash());
+  if(fromQuery.tab) return fromQuery;
+  const fromStart=pageRouteFrom(pageStartParam());
+  return fromStart.tab?fromStart:pageRouteFrom(pageHash());
 })();
 // Маршрут ложится ОДИН РАЗ и только пока человек не распорядился сам: вкладку
 // он мог открыть, пока словарь ещё в пути, и перебить его выбор — то же, что
@@ -1889,6 +2046,31 @@ function pageRouteApply(){
       return;
     }
     pageTab('exam');
+    return;
+  }
+  // КОЛОДА ПО ССЫЛКЕ — ТА ЖЕ ТЕМА, ЧТО ОТКРЫЛ БЫ ЧЕЛОВЕК РУКАМИ, и собирается
+  // она тем же путём: открыть тему, затем колоду. Своего способа собрать колоду
+  // маршрут не имеет — иначе их стало бы два.
+  if(pageRoute.deck){
+    if(!data) return;                 // словарь ещё в пути — придём сюда с ним
+    routeDone=true;
+    pageTab('topics');
+    const secs=data.sections||[];
+    const j=secs.findIndex(S=>S.num&&+S.num===pageRoute.deck);
+    if(j<0){
+      routeSay('Темы с уроком '+pageRoute.deck+' в этой версии словарика нет. Есть: '+routeLessons(data));
+      return;
+    }
+    // РАЗДЕЛ ЕСТЬ, НО ОН НЕ УРОК (азбука, числа, глаголы — наши разделы): колода
+    // из них не собирается, и это говорится словами, а не пустой карточкой.
+    if(!isLesson(secs[j])){
+      routeSay('Раздел «'+(secs[j].title_ru||secs[j].title||('№'+pageRoute.deck))+
+               '» — не урок, колода из него не собирается. Откройте его в словаре.');
+      return;
+    }
+    topicOpened=j;
+    deckStart(secs,j);
+    topicsRender();
     return;
   }
   if(pageRoute.lesson){
