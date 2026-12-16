@@ -1003,6 +1003,7 @@ fetch('dict.json?'+Date.now()).then(
       // показ словаря значило бы менять работающее на необязательное.
       ownAsk().then(ts=>{
         ownTopics=ts||[];
+        ownLoaded=true;
         if(ownTopics.length && !document.getElementById('topics').hidden) topicsRender();
         // Маршрут мог ждать именно своих тем: `deckown3` приходит раньше, чем
         // они прочитаны, и без этого зова открыл бы отказ «своих тем нет».
@@ -1499,6 +1500,12 @@ function topicOneHTML(secs,i){
 // не трогаются ни одной строкой. Поэтому подвал, строка о себе, поиск и
 // словарь считают ровно то же, что считали, — своих слов там нет.
 let ownTopics=[];
+// ownLoaded — ПРОЧИТАН ЛИ файл своих тем. Третье состояние, а не «пусто»:
+// «тем нет» и «ещё не читали» для маршрута разные вещи, и первая редакция их
+// спутала — ссылка `deckown1` судилась ДО прихода файла и печатала «своих тем
+// ещё нет» на экране, где обе темы уже нарисованы плитками (живой прогон
+// test-1, повторено мной).
+let ownLoaded=false;
 // ownAsk — тема приезжает ОТДЕЛЬНЫМ файлом рядом со словарём. Нет файла — это
 // не беда: своих тем просто не заводили, и экран выглядит как раньше.
 function ownAsk(){
@@ -1565,7 +1572,12 @@ topicsBox.addEventListener('click',ev=>{
   topicsRender();
 });
 globalThis.topics={list:topicList,words:topicWords,html:topicsHTML,one:topicOneHTML,
-  render:topicsRender,open:i=>{topicOpened=i;topicsRender();}};
+  render:topicsRender,open:i=>{topicOpened=i;topicsRender();},
+  // СКЛЕЙКА НАРУЖУ — ДЛЯ КЛЕТКИ: порядок «уроки, потом свои» прибор обязан
+  // мерить у страницы, а не выводить из разметки своим разбором. Разбор
+  // разметки у нас уже разошёлся с окружением test-1 (пустые числа там, где
+  // у меня числа), и второй носитель порядка этого и стоил.
+  scope:topicScope, loaded:()=>ownLoaded};
 // ───────────────────────── КОЛОДА КАРТОЧЕК (заход 2 из 3, наряд pm 16.12)
 //
 // Лицо карточки — греческое слово крупно и транскрипция; направление
@@ -1973,7 +1985,12 @@ topicsBox.addEventListener('click',ev=>{
   const t=ev.target&&ev.target.closest?ev.target.closest('[data-deck]'):null;
   if(!t) return;
   const v=t.getAttribute('data-deck');
-  if(v==='пуск'){ deckStart((data||{}).sections||[],topicOpened); topicsRender(); return; }
+  // КОЛОДА СОБИРАЕТСЯ ИЗ ТОЙ ЖЕ СКЛЕЙКИ, ЧТО ПОКАЗ, И ЭТО ПОЙМАНО ЖИВЫМ
+  // ПРОГОНОМ: здесь стояли `data.sections`, а `topicOpened` — указатель в
+  // СКЛЕЙКУ (уроки плюс свои темы). Для своей темы указатель уходил за край
+  // разделов словаря, колода собиралась из `undefined` и человек видел
+  // «карточек 0 · осталось 0» при четырёх словах на экране.
+  if(v==='пуск'){ deckStart(topicScope(),topicOpened); topicsRender(); return; }
   if(v==='назад'){ deckStop(); topicsRender(); }
 });
 // ───────────────────────── ПОДЕЛИТЬСЯ ТЕМОЙ (наряд pm 16.12, слова человека)
@@ -2279,6 +2296,10 @@ function pageRouteApply(){
   // (`deckStart`); разное здесь только то, ЧЕМ ищем тему.
   if(pageRoute.deckOwn){
     if(!data) return;                 // словарь ещё в пути — придём сюда с ним
+    // И СВОИ ТЕМЫ ТОЖЕ ЖДЁМ: файл приезжает своим запросом, позже словаря.
+    // Судить «есть такая тема или нет», не дочитав его, значит отвечать
+    // человеку «тем ещё нет» на экране, где они уже видны.
+    if(!ownLoaded) return;
     routeDone=true;
     pageTab('topics');
     const secs=topicScope();
