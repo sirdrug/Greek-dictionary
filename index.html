@@ -44,6 +44,23 @@ main{padding:0 14px 40px}
 .tab{border:1px solid var(--line);background:var(--bg);color:var(--g);
      border-radius:9px;padding:7px 14px;font-size:14px;cursor:pointer}
 .tab.on{color:var(--p);border-color:var(--p);font-weight:700}
+/* ЭКРАН ТЕМ: ПЛИТКА. Вид берётся у нынешней страницы — цвета те же
+   переменные (`--p`, `--g`, `--line`), шрифт общий у body, скруглення и отступы
+   как у вкладок и плашек урока. Своей палитры здесь нет ни одного значения.
+   ТЕЛЕФОН: ширина столбца задана не числом столбцов, а МИНИМУМОМ плитки —
+   `auto-fill` сам кладёт две в узкое окно и больше в широкое. Фиксированные
+   столбцы на 360 px резали бы правый край (так уже случилось с листом #532). */
+.tiles{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(152px,1fr));
+       margin:14px 0 6px}
+.tile{border:1px solid var(--line);border-radius:9px;padding:10px 11px;background:var(--bg);
+      text-align:left;font:inherit;color:var(--d);cursor:pointer}
+.tile:hover{border-color:var(--p)}
+.tile .num{color:var(--g);font-size:12px}
+.tile .gr{color:var(--p);font-weight:700;display:block;margin:2px 0 1px}
+.tile .ru2{font-size:13.5px}
+.tile .cnt{color:var(--g);font-size:12px;margin-top:4px}
+.back{border:1px solid var(--line);background:var(--bg);color:var(--p);
+      border-radius:9px;padding:7px 12px;font-size:14px;cursor:pointer;margin:12px 0 2px}
 .card{padding:14px 2px}
 .ask{font-size:26px;margin:6px 0 2px}
 .trans{font-size:15px;margin:0 0 6px}
@@ -252,6 +269,7 @@ footer{color:var(--g);font-size:12px;padding:14px;border-top:1px solid var(--lin
 </header>
 <div class="tabs">
   <button id="tabDict" class="tab on">Словарь</button>
+  <button id="tabTopics" class="tab">Темы</button>
   <button id="tabTrainer" class="tab">Тренажёр</button>
   <!-- ЛИСТА НЕТ -> ВКЛАДКИ НЕТ, и это отдельная ветка в коде, а не случайная
        пустота: пустой экзамен не рисуем (условие наряда). Кнопка прячется до
@@ -264,9 +282,11 @@ footer{color:var(--g);font-size:12px;padding:14px;border-top:1px solid var(--lin
      открыть ничего) значило бы оставить человека гадать, дошла ли ссылка. -->
 <div id="routeNote" class="hint" hidden></div>
 <main id="dict"><div id="out"></div></main>
+<main id="topics" hidden><div id="topicsBox"></div></main>
 <main id="trainer" hidden><div id="trainerBox"></div></main>
 <main id="exam" hidden><div id="examBox"></div></main>
 <footer id="foot"></footer>
+<footer id="topicsFoot"></footer>
 <footer id="trainerFoot"></footer>
 <footer id="examFoot"></footer>
 <!-- СТРАНИЦА НАЗЫВАЕТ СЕБЯ, и это отдельная строка, а не часть «найдено».
@@ -284,6 +304,9 @@ footer{color:var(--g);font-size:12px;padding:14px;border-top:1px solid var(--lin
 <script>
 const out=document.getElementById('out'), q=document.getElementById('q'),
       foot=document.getElementById('foot'),
+      topicsBox=document.getElementById('topicsBox'),
+      topicsFoot=document.getElementById('topicsFoot'),
+      tabTopics=document.getElementById('tabTopics'),
       trainerBox=document.getElementById('trainerBox'),
       trainerFoot=document.getElementById('trainerFoot'),
       tabDict=document.getElementById('tabDict'),
@@ -330,6 +353,15 @@ function копия(e){ return !!(e&&e.copy_of); }
 // собирающего раздела не считаются (см. `копия`). Пометки не исчезают из
 // подвала, а названы своим числом: иначе падение 369 -> 337 читалось бы как
 // потеря слов.
+// УРОК — ОДИН ПРИЗНАК НА СТРАНИЦУ, и теперь он здесь.
+//
+// `num` есть и у НАШИХ разделов (у азбуки он «1»), поэтому счёт по одному
+// `num` давал 15 там, где у службы и в карточке 14 (находка review-1 на
+// версии dict-20261023-165844.json). Условие было верным, но стояло
+// ВПИСАННЫМ в трёх местах — подвал, строка о себе, карточки тренажёра, — и
+// четвёртым местом стал бы экран тем. Перечень тем обязан совпадать с числом
+// уроков в подвале не по совпадению, а по устройству.
+function isLesson(S){ return !!S && !!S.num && !S.by_us; }
 function статья_(e){
   return !!e && !e.head && !e.pair && !e.raw && !!(e.w||'').trim() && !копия(e);
 }
@@ -652,7 +684,7 @@ function render(filter){
   // карточке 14 (находка review-1 на живой версии dict-20261023-165844.json).
   // Два числа об одном предмете на одной версии — хуже, чем ни одного: человек
   // сверяет страницу с карточкой и решает, что где-то потеря.
-  const les=secs.filter(S=>S.num&&!S.by_us).length;
+  const les=secs.filter(isLesson).length;
   // «РАЗДЕЛОВ» ЗНАЧИЛО У НАС ДВА РАЗНЫХ ЧИСЛА (замечание test-1 через pm,
   // 23.10): страница писала «разделов: 2», имея в виду НАШИ разделы, а карточка
   // бота — «разделов 16 (наших 2)», имея в виду все. Человек, сверяя два наших
@@ -785,7 +817,7 @@ fetch('dict.json?'+Date.now()).then(
       // длина полученного и время с заголовка ответа сервера.
       var ver=(d&&d.version)?('версия '+d.version):'версия в данных не названа',
           // Та же мерка, что ниже в подвале: уроки — разделы ДОКУМЕНТА.
-          уроков=(d.sections||[]).filter(S=>S.num&&!S.by_us).length,
+          уроков=(d.sections||[]).filter(isLesson).length,
           // ОДНА МЕРКА ВНУТРИ СТРАНИЦЫ: и подвал, и строка о себе считают
           // статьи одной функцией. Копии нашего раздела в счёт не идут.
           статей=статей_(d.sections||[]),
@@ -1058,7 +1090,7 @@ function trainerPool(data){
       // нет — то же правило, что у транскрипции.
       out.push({w:w,ru:ru,full:(String(e.ru||'').trim()!==ru?String(e.ru||'').trim():''),also:[],
                 tr:String(e.tr||'').trim(),
-                lesson:(S.num&&!S.by_us)?S.num:'',
+                lesson:isLesson(S)?S.num:'',
                 section:S.title_ru||S.title||''});
     });
   });
@@ -1216,21 +1248,106 @@ function trainerAnswer(i){
   trainerSave(trainerState.stats);
   trainerShow();
 }
+// ───────────────────────── ЭКРАН ТЕМ (заход 1 из 3, наряд pm 16.12)
+//
+// Тема — УРОК СЛОВАРЯ, и перечень тем берётся из тех же данных, что читает
+// словарь: `data.sections` выложенной версии. Второго источника и второго
+// перечня нет — признак урока один на страницу (`isLesson`), счёт слов тот же,
+// что в подвале (`статья_`). Иначе плитка сказала бы «слов 12» там, где подвал
+// говорит другое, и человек пошёл бы искать потерю.
+//
+// Колоды здесь НЕТ: выбор темы открывает список её слов, карточки с листанием
+// придут заходом 2 (их делает dev-2).
+function topicList(secs){
+  const out=[];
+  (secs||[]).forEach((S,i)=>{ if(isLesson(S)) out.push({i:i,S:S,words:topicWords(S).length}); });
+  return out;
+}
+// СЛОВА ТЕМЫ — ТЕМ ЖЕ ПРАВИЛОМ, ЧТО СЧИТАЕТ ПОДВАЛ: запись со словом и без
+// пометки. Подзаголовки урока и вольные строки документа словами не являются
+// ни у бота, ни у сторожа, и в наборе темы им делать нечего.
+function topicWords(S){ return ((S||{}).entries||[]).filter(статья_); }
+// НАЗВАНИЕ ТЕМЫ: греческое — автора, перевод — наш носитель названий.
+//
+// УРОК БЕЗ АВТОРСКОГО НАЗВАНИЯ НЕ ВАЛИТ ЭКРАН, и это названный долг (у нас уже
+// был урок, заведённый вперёд, — пустой у автора по праву). Тема показывается
+// тем, что есть: номер есть всегда, греческое и перевод — чем богаты.
+function topicTileHTML(t){
+  const S=t.S, gr=(S.title||'').trim(), ru=(S.title_ru||'').trim();
+  return '<button class="tile" type="button" data-topic="'+t.i+'">'+
+    '<span class="num">Урок '+esc(S.num)+'</span>'+
+    (gr?'<span class="gr">'+esc(gr)+'</span>'
+       :'<span class="gr">без названия у автора</span>')+
+    (ru?'<span class="ru2">'+esc(ru)+'</span>':'')+
+    '<div class="cnt">слов: '+t.words+'</div></button>';
+}
+// ПУСТЫЕ ДАННЫЕ — ЭТО СЛОВА, А НЕ ПУСТАЯ СЕТКА. Пустая сетка читается как
+// «тем нет, и так задумано»; человеку нужно знать, что читать нечего и почему.
+function topicsHTML(secs){
+  const list=topicList(secs);
+  if(!list.length) return '<div class="none">'+(((secs||[]).length)
+    ? 'Разделы загружены, но уроков среди них нет — тем показать не из чего.'
+    : 'Словарь ещё не прочитан — тем пока нет. Если страница открыта давно, '+
+      'обновите её: на вкладке «Словарь» написано, что именно не прочиталось.')+'</div>';
+  return '<div class="tiles">'+list.map(topicTileHTML).join('')+'</div>';
+}
+// НАБОР СЛОВ ТЕМЫ: пока просто список теми же статьями, что рисует словарь
+// (`entry`) — своей разметки слова у экрана тем нет, иначе одно слово выглядело
+// бы в двух местах по-разному.
+function topicOneHTML(secs,i){
+  const S=(secs||[])[i];
+  if(!isLesson(S)) return '<div class="none">Такой темы в этой версии нет.</div>';
+  const ws=topicWords(S);
+  return '<button class="back" type="button" data-topic="назад">← Все темы</button>'+
+    '<div class="les"><b>'+esc(barText(S))+'</b>'+
+    ((S.title_ru||'')?'<span>'+esc(S.title_ru)+'</span>':'')+'</div>'+
+    (ws.length?ws.map(e=>entry(e,i)).join('')
+              :'<div class="none">В этой теме нет слов — только строки документа.</div>');
+}
+let topicOpened=null;
+function topicsRender(){
+  const secs=(data||{}).sections||[];
+  topicsBox.innerHTML=(topicOpened===null)?topicsHTML(secs):topicOneHTML(secs,topicOpened);
+  const list=topicList(secs);
+  topicsFoot.textContent=(topicOpened===null)
+    ? ('Тем: '+list.length+' · слов в них: '+list.reduce((n,t)=>n+t.words,0))
+    : ('Тема: '+barText(secs[topicOpened]||{})+' · слов: '+
+       topicWords(secs[topicOpened]).length);
+}
+// Выбор темы — ОДНИМ слушателем на весь экран: статей в теме сотни, и свой
+// обработчик на каждую плитку был бы вторым носителем одного действия.
+topicsBox.addEventListener('click',ev=>{
+  const t=ev.target&&ev.target.closest?ev.target.closest('[data-topic]'):null;
+  if(!t) return;
+  const v=t.getAttribute('data-topic');
+  topicOpened=(v==='назад')?null:+v;
+  topicsRender();
+});
+globalThis.topics={list:topicList,words:topicWords,html:topicsHTML,one:topicOneHTML,
+  render:topicsRender,open:i=>{topicOpened=i;topicsRender();}};
+
 function pageTab(name){
   // ТРИ ВКЛАДКИ НЕ ВЫРАЖАЮТСЯ БИНАРНЫМ ПЕРЕКЛЮЧАТЕЛЕМ, и прежний trainerTab(on)
   // пришлось заменить ИМЕНЕМ вкладки: с третьей «не-тренажёр» перестал означать
   // «словарь». Поиск и подвал словаря принадлежат словарю и прячутся вне его,
   // чтобы их не искали глазами.
   document.getElementById('dict').hidden=name!=='dict';
+  document.getElementById('topics').hidden=name!=='topics';
   document.getElementById('trainer').hidden=name!=='trainer';
   document.getElementById('exam').hidden=name!=='exam';
   q.hidden=name!=='dict';
   foot.hidden=name!=='dict';
+  topicsFoot.hidden=name!=='topics';
   trainerFoot.hidden=name!=='trainer';
   examFoot.hidden=name!=='exam';
   tabDict.className=name==='dict'?'tab on':'tab';
+  tabTopics.className=name==='topics'?'tab on':'tab';
   tabTrainer.className=name==='trainer'?'tab on':'tab';
   tabExam.className=name==='exam'?'tab on':'tab';
+  // ЭКРАН ТЕМ РИСУЕТСЯ НА КАЖДОМ ОТКРЫТИИ, а не однажды: словарь приезжает
+  // обещанием, и плитка, нарисованная до его приезда, осталась бы словами
+  // «ещё не загрузился» навсегда.
+  if(name==='topics') topicsRender();
   if(name==='trainer'&&!trainerState.pool.length) trainerStart();
   if(name==='exam'&&!examState.started) examStart();
 }
@@ -1350,6 +1467,7 @@ trainerBox.addEventListener('click',ev=>{
   if(n) trainerNext();
 });
 tabDict.addEventListener('click',()=>{routeTaken=true;pageTab('dict');});
+tabTopics.addEventListener('click',()=>{routeTaken=true;pageTab('topics');});
 tabTrainer.addEventListener('click',()=>{routeTaken=true;pageTab('trainer');});
 tabExam.addEventListener('click',()=>{routeTaken=true;pageTab('exam');});
 globalThis.trainer.cardHTML=trainerCardHTML;
