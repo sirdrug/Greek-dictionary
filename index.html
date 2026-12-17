@@ -116,7 +116,26 @@ main{padding:0 14px 40px}
 .deck.wob{animation:dwob 1.05s ease-in-out 2}
 @keyframes dwob{0%,100%{transform:translateX(0)}
   20%{transform:translateX(-7px)}60%{transform:translateX(7px)}}
-@media (prefers-reduced-motion: reduce){.deck.wob{animation:none}}
+/* ПОКАЧИВАНИЕ ВВЕРХ У ОБОРОТА — ТА ЖЕ МЕРКА, ЧТО ВБОК У НОВОЙ КАРТОЧКИ (слова
+   человека 17.12: «сделаем, чтобы у неё было подёргивание вверх, как на старте
+   влево и вправо, для пущей очевидности»).
+   Беда была не в жесте — карточка свайпается, — а в том, что после переворота
+   не видно, ЧТО ДЕЛАТЬ ДАЛЬШЕ. Стрелка ↑ стояла и прежде; задача — чтобы её
+   заметили. Затихает само: два повтора в `@keyframes`, таймера нет. */
+.deck.wobup{animation:dwobup 1.05s ease-in-out 2}
+@keyframes dwobup{0%,100%{transform:translateY(0)}
+  25%{transform:translateY(-7px)}55%{transform:translateY(2px)}}
+/* ДВА ДВИЖЕНИЯ НА ОДНОЙ КАРТОЧКЕ ОПИСЫВАЮТСЯ ВМЕСТЕ, ИНАЧЕ ОДНО СЪЕДАЕТ ДРУГОЕ.
+   Находка собственного замера (17.12): класс `wobup` на обороте стоял, а размах
+   по вертикали был 0 px — потому что `animation` это ОДНО свойство, и правило
+   `.deck.flipin`, стоящее ниже, перебивало `.deck.wobup` целиком. То же грозило
+   паре «приехала новая карточка» + «качнись»: класс есть, движения нет.
+   Поэтому сочетания названы явно и оба движения перечислены в одном свойстве. */
+.deck.come.wob{animation:dcome .18s ease-out, dwob 1.05s ease-in-out .18s 2}
+.deck.flipin.wobup{animation:dflipin .22s ease-out .22s backwards,
+                   dwobup 1.05s ease-in-out .44s 2}
+@media (prefers-reduced-motion: reduce){
+  .deck.wob,.deck.wobup,.deck.come.wob,.deck.flipin.wobup{animation:none}}
 /* ПОДСВЕТКА ВИДНА, А НЕ УГАДЫВАЕТСЯ, И ЦВЕТА ВСЁ ТЕ ЖЕ (замер 17.12).
    Бледный фон сам по себе почти не отличим от белого: контраст #EAF5EA к фону
    карточки — 1,12, красного #FBEAEA — 1,16 (это ниже порога различимости).
@@ -1653,8 +1672,12 @@ globalThis.topics={list:topicList,words:topicWords,html:topicsHTML,one:topicOneH
 //	                    есть сверх
 //	влево «не знаю»     перевод ПОКАЗЫВАЕМ (решение pm), карточка уходит в НИЗ
 //	                    колоды и вернётся в этом же заходе
-//	вверх с оборота     карточка уходит: после «знаю» — из колоды совсем,
-//	                    после «не знаю» — в низ колоды
+//	вверх с оборота     СЛЕДУЮЩАЯ КАРТОЧКА: после «знаю» нынешняя уходит из
+//	                    колоды совсем, после «не знаю» — в её низ
+//
+// СЛОВО ОДНО И ТО ЖЕ ВЕЗДЕ — «следующая карточка», а не «убрать» (слова
+// человека 17.12). Он думает не «убрать», а «дальше»; подпись в подвале и эта
+// таблица обязаны говорить одинаково, иначе мы объясняем вещь двумя языками.
 //
 // УНОС ВВЕРХ, А НЕ ВНИЗ (слова человека, 16.12): в мини-приложении Telegram
 // смах ВНИЗ закрывает приложение, и жест «вниз» не заработал бы никогда.
@@ -1740,7 +1763,7 @@ function deckStart(secs,i){
         // ведёт палец прямо сейчас (`lean`) и какую карточку мы уже качнули
         // (`wobbled`). Второго состояния у подсказок нет — иначе они разошлись
         // бы с колодой на первом же жесте.
-        lean:'', wobbled:''};
+        lean:'', wobbled:'', wobbledUp:''};
   return deck;
 }
 // ПОДСКАЗКИ — ВЫКЛЮЧАЕМЫ, И ЭТО НЕ ПРИХОТЬ: украшение не должно стать условием
@@ -1777,6 +1800,15 @@ function deckIsNew(key){
   if(!deck||!deckHintsOn) return false;
   if(deck.wobbled===key) return false;
   deck.wobbled=key;
+  return true;
+}
+// ОБОРОТ КАЧАЕТСЯ ОДИН РАЗ НА КАРТОЧКУ, И ПАМЯТЬ У НЕГО СВОЯ: лицо и оборот —
+// разные показы, и общий признак гасил бы одно другим. Правило то же, что у
+// лица: второй раз ту же сторону не дёргаем.
+function deckIsNewBack(key){
+  if(!deck||!deckHintsOn) return false;
+  if(deck.wobbledUp===key) return false;
+  deck.wobbledUp=key;
   return true;
 }
 function deckCardKey(card){
@@ -1831,6 +1863,7 @@ function deckCardHTML(карта,side,kind,hints){
   // иначе карточка дёргалась бы на каждой перерисовке (переворот, подсветка).
   if(deckComeNext){ cls+=' '+deckComeNext; deckComeNext=false; }
   if(h2.wob) cls+=' wob';
+  if(h2.wobup) cls+=' wobup';
   // ИМЯ КЛАССА ПОДСВЕТКИ БЕРЁТСЯ ИЗ ОДНОГО ПЕРЕЧНЯ (`DECK_LEAN_CLS`): его же
   // ставит и снимает `deckLeanPaint` на живой карточке, и разойтись им негде.
   if(DECK_LEAN_CLS[h2.lean]) cls+=' '+DECK_LEAN_CLS[h2.lean];
@@ -1871,8 +1904,12 @@ function deckHTML(secs){
     ' · спотыкались: '+deck.споткнулись+'.</div></div>';
   // ПОДСКАЗКИ СОБИРАЮТСЯ ЗДЕСЬ, РЯДОМ С КАРТОЧКОЙ, и выключатель один.
   const card=deck.queue[0];
+  const ключ=deckCardKey(card);
   const hints=deckHintsOn
-    ? {arrows:true, wob:deckIsNew(deckCardKey(card)), lean:deck.lean}
+    ? {arrows:true, wob:deck.side==='лицо'&&deckIsNew(ключ), lean:deck.lean,
+       // КАЧАЕТСЯ ОБОРОТ, А НЕ ЛИЦО: подсказка нужна там, где человек встал —
+       // перевернул и не знает, что дальше.
+       wobup:deck.side==='оборот'&&deckIsNewBack(ключ)}
     : {};
   return шапка+deckCardHTML(card,deck.side,deck.kind,hints);
 }
@@ -1883,7 +1920,8 @@ function deckFootText(){
   if(!deck) return '';
   if(deck.нет||!deck.всего) return 'Колода пуста: причина выше.';
   const хвост=deck.queue.length
-    ? ' · осталось: '+deck.queue.length+'. Жесты: вправо — знаю, влево — не знаю, вверх с оборота — убрать.'
+    ? ' · осталось: '+deck.queue.length+
+      '. Жесты: вправо — знаю, влево — не знаю, вверх — следующая карточка.'
     : '. Колода кончилась.';
   return 'Слов в колоде: '+deck.всего+' · отвечали верно: '+deck.верно+
     ' · спотыкались: '+deck.споткнулись+хвост;
