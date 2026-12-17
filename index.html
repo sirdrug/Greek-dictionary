@@ -264,6 +264,9 @@ main{padding:0 14px 40px}
       touch-action:none;user-select:none;-webkit-user-select:none}
 .deck .ask{font-size:30px;line-height:1.25;margin:2px 0 4px}
 .dtr{color:var(--g);font-size:15px;margin-bottom:2px}
+/* Подсказка на обороте — той же краской, что транскрипция, и мельче её: она
+   объясняет жест, а не несёт слово. Своего цвета не заводим. */
+.dnext{color:var(--g);font-size:13px;margin-top:9px}
 .dside{color:var(--g);font-size:12px;margin:8px 0 2px;text-transform:uppercase;
        letter-spacing:.04em}
 .sur{font-size:14px;margin-top:4px;color:var(--d)}
@@ -1888,6 +1891,13 @@ function deckCardHTML(карта,side,kind,hints){
   if(pl) h+='<div class="sur">мн. ч.: '+pl+'</div>';
   if(fs) h+='<div class="sur">формы: '+fs+'</div>';
   syn.forEach(s=>{ h+='<div class="sur">то же: '+s+'</div>'; });
+  // ПОДСКАЗКА СТОИТ ТАМ, КУДА ЧЕЛОВЕК СМОТРИТ (слова человека 17.12: «не
+  // очевидно, что потом надо свайпнуть вверх»). Подвал он видит хуже, чем
+  // карточку, на которую смотрит, поэтому строка — на самом обороте, его же
+  // словами и той же бледной краской, что транскрипция. Стрелка ↑ остаётся:
+  // они работают вместе, а не вместо друг друга. На лице этой строки нет —
+  // там своя пара стрелок и свои жесты.
+  h+='<div class="dnext">вверх — следующая</div>';
   return h+'</div>';
 }
 // ПУСТАЯ ТЕМА НЕ ДАЁТ ПУСТУЮ КОЛОДУ МОЛЧА (зеркало наряда): пустая карточка
