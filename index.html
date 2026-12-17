@@ -1505,11 +1505,50 @@ function trainerAnswer(i){
 //
 // Колоды здесь НЕТ: выбор темы открывает список её слов, карточки с листанием
 // придут заходом 2 (их делает dev-2).
+// РАЗДЕЛЫ-ТЕМЫ — НАЗВАННОЕ ИСКЛЮЧЕНИЕ, А НЕ НОВОЕ ПРАВИЛО (слова человека
+// 17.12: «алфавит не нужно включать, глаголы можно, числа тоже»).
+//
+// Правило «темы = уроки автора» остаётся прежним. Эти два раздела — НАШИ
+// собранные, номера урока у них нет вовсе, и в темы они попадают ПО ИМЕНАМ.
+// Правилом «все собранные» делать нельзя: тогда завтра сюда сам заедет
+// «Αλφάβητο», которого человек включать не велел, — и мы узнаем об этом от
+// него, а не от клетки. Поэтому перечень закрыт, а на Алфавит стоит отдельное
+// плечо в приборе.
+//
+// ХВОСТ ССЫЛКИ У КАЖДОГО СВОЙ И БУКВЕННЫЙ: номера у них нет, а `deck<номер>`
+// занят уроками. Слово то же по манере, что `deckown<номер>` у своих тем.
+// ИМЯ РАЗДЕЛА БЕРЁТСЯ ИЗ ДАННЫХ, А НЕ ВЫДУМЫВАЕТСЯ: у наших разделов уже есть
+// стабильный ключ (`key`: «numbers», «verbs», «alphabet») — им пользуется бот
+// для `/section_numbers`, и им же будет зваться хвост ссылки `deck<ключ>`.
+// Своего второго имени не заводим: переименуют раздел — ключ останется.
+//
+// ПЕРЕЧЕНЬ ЗАКРЫТ ДВУМЯ КЛЮЧАМИ, и в нём нет «alphabet» — это слово человека
+// («алфавит не нужно включать»), и на него стоит отдельное плечо в приборе.
+const DECK_SECTION_KEYS=['verbs','numbers'];
+function sectionTopic(S){
+  if(!S||isLesson(S)||S.own) return null;
+  const k=String((S.key||'')).trim().toLowerCase();
+  return DECK_SECTION_KEYS.indexOf(k)>=0?k:null;
+}
+function sectionTopicByTail(secs,tail){
+  const t=String(tail||'').toLowerCase();
+  const список=(secs||[]);
+  for(let i=0;i<список.length;i++) if(sectionTopic(список[i])===t) return i;
+  return -1;
+}
 function topicList(secs){
   const out=[];
   // УРОКИ АВТОРА — ПЕРВЫМИ, СВОИ ТЕМЫ — НИЖЕ (решение pm): человек просил
   // «добавлять к остальным», а не заводить отдельный экран.
   (secs||[]).forEach((S,i)=>{ if(isLesson(S)) out.push({i:i,S:S,words:topicWords(S).length}); });
+  // РАЗДЕЛЫ-ТЕМЫ СТОЯТ МЕЖДУ УРОКАМИ И СВОИМИ ТЕМАМИ, и порядок здесь — в
+  // перечне `DECK_SECTION_TOPICS`, а не в порядке разделов словаря: человек
+  // назвал их парой «глаголы, числа», и пусть так и лежат.
+  DECK_SECTION_KEYS.forEach(k=>{
+    (secs||[]).forEach((S,i)=>{
+      if(sectionTopic(S)===k) out.push({i:i,S:S,sec:k,words:topicWords(S).length});
+    });
+  });
   (secs||[]).forEach((S,i)=>{ if(S&&S.own) out.push({i:i,S:S,own:true,words:topicWords(S).length}); });
   return out;
 }
@@ -1531,6 +1570,15 @@ function topicTileHTML(t){
     return '<button class="tile" type="button" data-topic="'+t.i+'">'+
       '<span class="num">'+esc(S.who?('тема '+S.who):'своя тема')+'</span>'+
       '<span class="gr">'+esc(ru||'без названия')+'</span>'+
+      '<div class="cnt">слов: '+t.words+'</div></button>';
+  }
+  // РАЗДЕЛ-ТЕМА: номера урока у него нет, и выдумывать его нельзя — метка
+  // словом, как у своих тем, а название греческое и наш перевод, как у уроков.
+  if(t.sec){
+    return '<button class="tile" type="button" data-topic="'+t.i+'">'+
+      '<span class="num">наш раздел</span>'+
+      '<span class="gr">'+esc(gr||ru||'без названия')+'</span>'+
+      (ru&&gr?'<span class="ru2">'+esc(ru)+'</span>':'')+
       '<div class="cnt">слов: '+t.words+'</div></button>';
   }
   return '<button class="tile" type="button" data-topic="'+t.i+'">'+
@@ -1557,7 +1605,8 @@ function topicOneHTML(secs,i){
   const S=(secs||[])[i];
   // СВОЯ ТЕМА ОТКРЫВАЕТСЯ ТЕМ ЖЕ КОДОМ, что урок: признак «тема» здесь —
   // «урок ИЛИ своя», и второго пути показа у неё нет.
-  if(!S||!(isLesson(S)||S.own)) return '<div class="none">Такой темы в этой версии нет.</div>';
+  const раздел=sectionTopic(S);
+  if(!S||!(isLesson(S)||S.own||раздел)) return '<div class="none">Такой темы в этой версии нет.</div>';
   const ws=topicWords(S);
   // ВХОД В КОЛОДУ СТОИТ ЗДЕСЬ, А НЕ НА ПЛИТКЕ: колода собирается из слов ЭТОЙ
   // темы, и человек сперва видит, что в ней лежит (заход 2, dev-2).
@@ -1565,8 +1614,10 @@ function topicOneHTML(secs,i){
     '<button class="deckgo" type="button" data-deck="пуск">Колода: листать карточками</button>'+
     // ПОДЕЛИТЬСЯ ТЕМОЙ — ЗДЕСЬ ЖЕ, РЯДОМ С КОЛОДОЙ: человек просил ссылку,
     // по которой откроется КОЛОДА этой темы, и просил её из открытой темы.
-    '<button class="share" type="button" data-share="'+esc(S.own?('own'+S.n):S.num)+'">Поделиться темой</button>'+
-    '<div class="les"><b>'+esc(S.own?(S.title_ru||'без названия'):barText(S))+'</b>'+
+    '<button class="share" type="button" data-share="'+
+      esc(S.own?('own'+S.n):(раздел||S.num))+'">Поделиться темой</button>'+
+    '<div class="les"><b>'+esc(S.own?(S.title_ru||'без названия'):
+      (раздел?((S.title||'').trim()||S.title_ru||'наш раздел'):barText(S)))+'</b>'+
     (S.own?'<span>'+esc(S.who?('тема '+S.who):'своя тема')+'</span>'
           :((S.title_ru||'')?'<span>'+esc(S.title_ru)+'</span>':''))+'</div>'+
     (ws.length?ws.map(e=>entry(e,i)).join('')
@@ -1748,9 +1799,10 @@ function deckRu(e){
 }
 function deckBuild(secs,i){
   const S=(secs||[])[i];
-  // КОЛОДА СОБИРАЕТСЯ И ИЗ СВОЕЙ ТЕМЫ: правило то же, что у показа, —
-  // «урок ИЛИ своя тема», и слова берутся тем же `topicWords`.
-  if(!S||!(isLesson(S)||S.own)) return null;
+  // КОЛОДА СОБИРАЕТСЯ И ИЗ СВОЕЙ ТЕМЫ, И ИЗ НАЗВАННОГО РАЗДЕЛА: правило то же,
+  // что у экрана тем, и слова берутся тем же `topicWords` — второго перечня
+  // «что считается темой» не заводим.
+  if(!S||!(isLesson(S)||S.own||sectionTopic(S))) return null;
   return topicWords(S).map(e=>({e:e, S:S}));
 }
 // СОСТОЯНИЕ КОЛОДЫ — ОДНО МЕСТО: очередь, сторона, как пришли на оборот и счёт.
@@ -2364,6 +2416,11 @@ function pageRouteFrom(s){
   // разбирать их одним «умным» правилом значило бы спутать их молча.
   const mo=/^deckown=?(\d+)$/.exec(h);
   if(mo) return {tab:'topics',deckOwn:+mo[1]};
+  // КОЛОДА НАЗВАННОГО РАЗДЕЛА — БУКВЕННЫЙ ХВОСТ: номера урока у него нет, а
+  // `deck<номер>` занят уроками. Перечень закрыт тем же списком, что и темы:
+  // чужое слово сюда не пройдёт, и `deck`/`deckown` от этого не меняются.
+  const ms=/^deck([a-z]+)$/.exec(h);
+  if(ms&&DECK_SECTION_KEYS.indexOf(ms[1])>=0) return {tab:'topics',deckSec:ms[1]};
   return {};
 }
 // Адрес читается ОСТОРОЖНО: страницу поднимают приборы в node, где `location`
@@ -2474,6 +2531,23 @@ function pageRouteApply(){
   // КОЛОДА СВОЕЙ ТЕМЫ — ТЕМ ЖЕ ПУТЁМ, что и колода урока, только по своему
   // номеру. Разбор имён — один (`pageRouteFrom`), сбор колоды — один
   // (`deckStart`); разное здесь только то, ЧЕМ ищем тему.
+  // РАЗДЕЛ-ТЕМА ПО ССЫЛКЕ: он есть в самом словаре, значит ждать нечего, кроме
+  // данных. Отказ по существу — как у прочих: нет такого раздела в этой версии.
+  if(pageRoute.deckSec){
+    if(!data) return;
+    routeDone=true;
+    pageTab('topics');
+    const secs=topicScope();
+    const j=sectionTopicByTail(secs,pageRoute.deckSec);
+    if(j<0){
+      routeSay('Раздела «'+pageRoute.deckSec+'» в этой версии словарика нет.');
+      return;
+    }
+    topicOpened=j;
+    deckStart(secs,j);
+    topicsRender();
+    return;
+  }
   if(pageRoute.deckOwn){
     if(!data) return;                 // словарь ещё в пути — придём сюда с ним
     // И СВОИ ТЕМЫ ТОЖЕ ЖДЁМ: файл приезжает своим запросом, позже словаря.
