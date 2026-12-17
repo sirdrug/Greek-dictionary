@@ -222,6 +222,13 @@ main{padding:0 14px 40px}
    запас → строка начинается на 12 px ниже поля карточки. */
 .deck > div{padding-left:19px;padding-right:19px}
 .deck > .dhint.u ~ div:first-of-type{padding-top:12px}
+/* ЖЕСТ СЛУШАЕТСЯ НА ВСЁМ ЭКРАНЕ КОЛОДЫ, ЗНАЧИТ И ПРАВО НА НЕГО — ТАМ ЖЕ.
+   Замер 17.12: `touch-action` у коробки экрана тем — `auto`, у плашки урока —
+   `auto`, и только у самой карточки `none`. Палец, начавший движение рядом с
+   карточкой, для браузера кандидат на прокрутку — а прокрутка отменяет касание.
+   Пока колода открыта, коробка жестов не отдаёт; закрыли колоду — всё как было,
+   и список слов темы прокручивается по-прежнему. */
+#topicsBox.deckmode{touch-action:none}
 .deck{border:1px solid var(--line);border-radius:12px;padding:18px 14px;margin:12px 0 2px;
       text-align:center;
       /* СТРЕЛКИ ЛЕЖАТ ВНУТРИ КАРТОЧКИ, поэтому ей нужна своя система координат.
@@ -1604,6 +1611,9 @@ function topicsRender(){
   const secs=topicScope();
   // ТРЕТЬЕ СОСТОЯНИЕ ЭКРАНА — КОЛОДА (заход 2). Стоит ПЕРВЫМ условием и ничего
   // не переписывает: плитка и список слов остались как были, колода — поверх.
+  // ПРИЗНАК «КОЛОДА ОТКРЫТА» СТОИТ РЯДОМ С ЕЁ ОТРИСОВКОЙ: второго места, где
+  // это решается, нет — иначе право на жест и сам жест разошлись бы молча.
+  if(topicsBox.classList) topicsBox.classList.toggle('deckmode',!!deck);
   if(deck){
     topicsBox.innerHTML=deckHTML(secs);
     topicsFoot.textContent=deckFootText();
@@ -2052,6 +2062,28 @@ document.addEventListener('mouseup',ev=>{ if(deckPoint) deckUp(ev.clientX,ev.cli
 topicsBox.addEventListener('touchend',ev=>{
   const t=ev&&ev.changedTouches&&ev.changedTouches[0]; if(t) deckUp(t.clientX,t.clientY);
 },{passive:true});
+// ОТМЕНА КАСАНИЯ — ЭТО КОНЕЦ ЖЕСТА, А НЕ ПУСТОТА (находка 17.12: преподаватель
+// открыла словарик на андроиде, и карточки не листались).
+//
+// Браузер шлёт `touchcancel`, когда забирает жест себе — прокрутка, «потянуть
+// вниз», системный свайп назад. После отмены `touchend` НЕ ПРИДЁТ НИКОГДА.
+// Прежде мы его не слушали вовсе, и замер показал, чем это кончается: жест не
+// состоялся (сторона «лицо», счёт 0), а подсветка ПОВИСЛА на карточке
+// («вправо», класс lean-r) — ровно «не листается» глазами человека. В наших
+// прежних замерах `touchcancel` стоял 0, потому что мы его сами не слали:
+// прибор не врал, он не спрашивал.
+//
+// ОТМЕНЯЕМ НАЧИСТО, А НЕ ДОВОДИМ ПО ПОСЛЕДНЕЙ ТОЧКЕ (решение pm, и оно верное):
+// человек не хотел листать — жест забрал браузер. Доведённый жест унёс бы
+// карточку, которой человек не просил.
+function deckCancel(){
+  if(!deck) return false;
+  deckPoint=null;                 // иначе движение БЕЗ нажатия поедет за пальцем
+  const гасла=deckLeanOff();      // подсветка не вправе пережить жест
+  if(гасла) topicsRender();
+  return true;
+}
+topicsBox.addEventListener('touchcancel',()=>{ deckCancel(); },{passive:true});
 topicsBox.addEventListener('mousedown',ev=>{
   // МЫШЬ ВЕДЁТ ЖЕСТ, А НЕ ВЫДЕЛЯЕТ ТЕКСТ, И ЭТО ЗАМЕР, А НЕ ОПРЯТНОСТЬ.
   //
@@ -2212,6 +2244,7 @@ globalThis.deckApi={start:deckStart,stop:deckStop,gesture:deckGesture,swipe:deck
   hints:on=>{deckHintsOn=!!on; return deckHintsOn;}, hintsOn:()=>deckHintsOn,
   shareLink:deckShareLink, share:deckShareDo, shared:()=>deckShareLast,
   flyMs:()=>DECK_FLY_MS, flipMs:()=>DECK_FLIP_MS, motionOk:deckMotionOk, inClient:deckInClient,
+  cancel:deckCancel,
   botName:pageBotName,
   ghosts:()=>{ try{ return document.getElementById('deckGhosts').querySelectorAll('.deckghost').length; }catch(e){ return -1; } },
   ghostsMade:()=>deckGhostsMade,
