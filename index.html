@@ -6,7 +6,30 @@
 <title>Словарик по урокам</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-:root{--p:#5B2A6E;--g:#8A8A8A;--d:#313131;--ours:#7A6E86;--bg:#fff;--line:#ece7ef;
+/* ПАЛИТРА ОДНА НА СТРАНИЦУ, И ЭТО ПАЛИТРА ЭКЗАМЕНА (наряд pm 19.12 по заказу
+   человека: «все цвета берём оттуда», «всё кроме экзамена перекрасить»).
+   Перечень ПОДНЯТ сюда из `#exam`, а НЕ СКОПИРОВАН: копия была бы вторым
+   носителем одного цвета, а такие у нас расходятся молча (так уже было с
+   меткой бумаги и с зелёным тренажёра). Экзамен берёт ровно те же значения
+   наследованием, и вид его не меняется ни на один оттенок — он эталон.
+   Понадобится оттенок, которого в перечне нет, — имя ему место ЗДЕСЬ, рядом,
+   а не в своём блоке.
+   ИМЕНА СТРАНИЦЫ (`--p`, `--g`, `--ours`, `--line`) оставлены именами РОЛЕЙ, а
+   не красок: по ним красится вся страница, и перекраска — это замена значения
+   в одном месте, а не правка полусотни правил. */
+:root{--blue:#2e6ca4;--blue2:#4a7fb5;--deep:#1f4f7d;--eline:#9fbdd8;--fill:#e6eef7;
+      --green:#7aa83f;--gfill:#eef5e2;--gline:#b6cf92;--orange:#e07b22;--egrey:#7b8794;
+      /* КАКОЕ ИМЯ РОЛИ КАКУЮ КРАСКУ БЕРЁТ — ВЫБРАНО ЗАМЕРОМ КОНТРАСТА, А НЕ НА
+         ГЛАЗ (отношения по WCAG, было -> стало):
+             слово и заголовок на белом   10,49 -> 8,49  (--deep)
+             белый на плашке урока        10,49 -> 8,49
+             подпись плашки на плашке      6,88 -> 7,25  (--fill по --deep)
+             наши дописки на белом         4,77 -> 5,53  (--blue)
+             серые подсказки на белом      3,45 -> 3,66  (--egrey)
+         Первая проба (`--p:var(--blue)` и подпись `--eline`) дала у подписи
+         2,83 — втрое хуже прежнего; поэтому плашка взяла `--deep`, а подпись
+         `--fill`. Числа названы здесь, чтобы следующий не подбирал заново. */
+      --p:var(--deep);--g:var(--egrey);--d:#313131;--ours:var(--blue);--bg:#fff;--line:var(--fill);
       /* ЗЕЛЁНЫЙ И КРАСНЫЙ — ОДИН НОСИТЕЛЬ НА СТРАНИЦУ (заход 3). Значения не
          новые: ровно те, что стояли у верного и неверного варианта тренажёра.
          Подсказкам колоды нужны те же, и вписать их вторично значило бы завести
@@ -35,7 +58,7 @@ main{padding:0 14px 40px}
      cursor:pointer;scroll-margin-top:96px}
 .e{cursor:pointer}
 .les b{display:block;font-size:15px}
-.les span{display:block;font-size:11.5px;color:#D9CDE0;margin-top:2px}
+.les span{display:block;font-size:11.5px;color:var(--fill);margin-top:2px}
 .e{padding:5px 2px;border-bottom:1px solid var(--line)}
 .w{color:var(--p);font-weight:700}
 .tr{color:var(--g);font-size:14px}
@@ -289,9 +312,9 @@ main{padding:0 14px 40px}
    Опознавательных знаков Центра и министерства нет ни одного.
    Переносы держит CSS (white-space:pre-line), а не теги: два носителя одного
    переноса расходятся молча. */
-#exam{--blue:#2e6ca4;--blue2:#4a7fb5;--deep:#1f4f7d;--eline:#9fbdd8;--fill:#e6eef7;
-      --green:#7aa83f;--gfill:#eef5e2;--gline:#b6cf92;--orange:#e07b22;--egrey:#7b8794;
-      /* ВЫЛЕТ ЗА ОКНО СНЯТ (находка test-1 на #532): #exam — это сам <main>,
+#exam{/* ПЕРЕЧЕНЬ КРАСОК ОТСЮДА ПОДНЯТ В `:root` (наряд 19.12): значения те же,
+         блок берёт их наследованием. Второго перечня здесь нет нарочно.
+         ВЫЛЕТ ЗА ОКНО СНЯТ (находка test-1 на #532): #exam — это сам <main>,
          и «margin:0 -14px» поверх «main{padding:0 14px}» делал элемент на 28 px
          шире окна; на телефоне правый столбец подрезало краем. Своё поле main-а
          обнуляем, а отрицательного не нужно вовсе: блок и так во всю ширину. */
@@ -477,22 +500,34 @@ footer{color:var(--g);font-size:12px;padding:14px;border-top:1px solid var(--lin
   Цифра показывает раздел чисел.</div>
 </header>
 <div class="tabs">
-  <button id="tabDict" class="tab on">Словарь</button>
+  <button id="tabDict" class="tab">Словарь</button>
   <button id="tabTopics" class="tab">Темы</button>
   <button id="tabTrainer" class="tab">Тренажёр</button>
   <!-- ЛИСТА НЕТ -> ВКЛАДКИ НЕТ, и это отдельная ветка в коде, а не случайная
        пустота: пустой экзамен не рисуем (условие наряда). Кнопка прячется до
        того, как лист доехал и разобрался. -->
   <button id="tabExam" class="tab" hidden>Экзамен</button>
+  <!-- УСТНЫЙ ЭКЗАМЕН Ч1 — ПОКА ЗАГЛУШКА, И ОНА ГОВОРИТ ОБ ЭТОМ СЛОВАМИ.
+       Содержимое приедет вторым нарядом; кнопка заведена сейчас, чтобы человек
+       видел, что раздел есть и собирается, а не гадал, куда он делся. -->
+  <button id="tabOral" class="tab">Устный экзамен ч1</button>
 </div>
 <!-- СТРОКА О МАРШРУТЕ: сюда страница говорит СЛОВАМИ, когда ссылка из
      переписки ведёт в раздел, которого в этой версии нет, — скрытый экзамен
      или номер урока не этой выкладки. Молча открыть не тот раздел (или не
      открыть ничего) значило бы оставить человека гадать, дошла ли ссылка. -->
 <div id="routeNote" class="hint" hidden></div>
-<main id="dict"><div id="out"></div></main>
+<!-- ГЛАВНАЯ — ПЕРВЫЙ ЭКРАН, А НЕ ВТОРОЙ НАВИГАТОР (наряд pm 19.12: плитка,
+     вкладки остаются). Вид взят у экрана тем — та же `.tiles`, те же цвета и
+     отступы; своего вида главная не заводит ни одного.
+     ПЛИТКА НАПОЛНЯЕТСЯ КОДОМ, А НЕ РАЗМЕТКОЙ: кнопка экзамена живёт по тому же
+     правилу, что и его вкладка («листа нет -> кнопки нет»), и второй носитель
+     этого правила разошёлся бы с первым молча. -->
+<main id="home"><div id="homeBox" class="tiles"></div></main>
+<main id="dict" hidden><div id="out"></div></main>
 <main id="topics" hidden><div id="topicsBox"></div><div id="deckGhosts"></div></main>
 <main id="trainer" hidden><div id="trainerBox"></div></main>
+<main id="oral" hidden><div id="oralBox"></div></main>
 <main id="exam" hidden><div id="examBox"></div></main>
 <footer id="foot"></footer>
 <footer id="topicsFoot"></footer>
@@ -521,6 +556,9 @@ const out=document.getElementById('out'), q=document.getElementById('q'),
       tabDict=document.getElementById('tabDict'),
       tabTrainer=document.getElementById('tabTrainer'),
       tabExam=document.getElementById('tabExam'),
+      tabOral=document.getElementById('tabOral'),
+      homeBox=document.getElementById('homeBox'),
+      oralBox=document.getElementById('oralBox'),
       examBox=document.getElementById('examBox'),
       examFoot=document.getElementById('examFoot'),
       routeNote=document.getElementById('routeNote'),
@@ -2382,10 +2420,12 @@ function pageTab(name){
   // пришлось заменить ИМЕНЕМ вкладки: с третьей «не-тренажёр» перестал означать
   // «словарь». Поиск и подвал словаря принадлежат словарю и прячутся вне его,
   // чтобы их не искали глазами.
+  document.getElementById('home').hidden=name!=='home';
   document.getElementById('dict').hidden=name!=='dict';
   document.getElementById('topics').hidden=name!=='topics';
   document.getElementById('trainer').hidden=name!=='trainer';
   document.getElementById('exam').hidden=name!=='exam';
+  document.getElementById('oral').hidden=name!=='oral';
   q.hidden=name!=='dict';
   foot.hidden=name!=='dict';
   topicsFoot.hidden=name!=='topics';
@@ -2395,14 +2435,54 @@ function pageTab(name){
   tabTopics.className=name==='topics'?'tab on':'tab';
   tabTrainer.className=name==='trainer'?'tab on':'tab';
   tabExam.className=name==='exam'?'tab on':'tab';
+  tabOral.className=name==='oral'?'tab on':'tab';
   // ЭКРАН ТЕМ РИСУЕТСЯ НА КАЖДОМ ОТКРЫТИИ, а не однажды: словарь приезжает
   // обещанием, и плитка, нарисованная до его приезда, осталась бы словами
   // «ещё не загрузился» навсегда.
+  if(name==='home') homeRender();
+  if(name==='oral') oralRender();
   if(name==='topics') topicsRender();
   if(name==='trainer'&&!trainerState.pool.length) trainerStart();
   if(name==='exam'&&!examState.started) examStart();
 }
 function trainerTab(on){ pageTab(on?'trainer':'dict'); }
+// ПЕРЕЧЕНЬ РАЗДЕЛОВ ГЛАВНОЙ — ОДИН, И ОН ЖЕ ПОРЯДОК КНОПОК (слова человека:
+// «Словарь · Темы · Тренажёр · Экзамен · Устный экзамен ч1»). Подпись под
+// именем говорит, что там лежит, а не рекламирует: человек открывает словарик
+// с телефона и читает плитку глазами, а не памятью.
+const HOME_TILES=[
+  {tab:'dict',    name:'Словарь',           what:'слова по урокам и поиск'},
+  {tab:'topics',  name:'Темы',              what:'разделы и колода карточек'},
+  {tab:'trainer', name:'Тренажёр',          what:'выбрать перевод из четырёх'},
+  {tab:'exam',    name:'Экзамен',           what:'лист A2: чтение'},
+  {tab:'oral',    name:'Устный экзамен ч1', what:'собирается'}];
+function homeRender(){
+  // КНОПКА ЭКЗАМЕНА ЖИВЁТ ПО ПРАВИЛУ ЕГО ВКЛАДКИ, а не по своему: «листа нет ->
+  // кнопки нет». Правило читается у самой вкладки (`tabExam.hidden`), чтобы
+  // носитель остался один; потому и перерисовываем главную, когда ответ о листе
+  // приходит при открытой главной.
+  const sections=HOME_TILES.filter(t=>t.tab!=='exam'||!tabExam.hidden);
+  homeBox.innerHTML=sections.map(t=>
+    '<button class="tile" type="button" data-go="'+t.tab+'">'
+    +'<span class="gr">'+esc(t.name)+'</span>'
+    +'<span class="ru2">'+esc(t.what)+'</span></button>').join('');
+}
+// НАЖАТИЕ ЛОВИТСЯ НА САМОЙ ПЛИТКЕ, А НЕ ВЕШАЕТСЯ НА КАЖДУЮ КНОПКУ — так же, как
+// у экрана тем (`topicsBox`): перерисовка плитки не оставляет мёртвых слушателей,
+// и путь нажатия у двух плиток один.
+homeBox.addEventListener('click',ev=>{
+  const t=ev.target&&ev.target.closest?ev.target.closest('[data-go]'):null;
+  if(!t) return;
+  routeTaken=true;
+  pageTab(t.getAttribute('data-go'));
+});
+// ЗАГЛУШКА ГОВОРИТ СЛОВАМИ, ЧТО РАЗДЕЛ СОБИРАЕТСЯ, и не притворяется пустым
+// экраном: пустота читается как поломка (наш же случай с экзаменом до листа).
+function oralRender(){
+  oralBox.innerHTML='<div class="card"><div class="none">'
+    +'Устный экзамен, часть 1 — собирается. Задания появятся здесь, когда будут готовы.'
+    +'</div></div>';
+}
 // ССЫЛКА ИЗ ПЕРЕПИСКИ — ВТОРАЯ ПОЛОВИНА ОДНОГО ПУТИ (наряд pm 15.12).
 //
 // Первая половина у бота: `t.me/<бот>?start=exam` он встречает карточкой
@@ -2664,6 +2744,7 @@ tabDict.addEventListener('click',()=>{routeTaken=true;pageTab('dict');});
 tabTopics.addEventListener('click',()=>{routeTaken=true;pageTab('topics');});
 tabTrainer.addEventListener('click',()=>{routeTaken=true;pageTab('trainer');});
 tabExam.addEventListener('click',()=>{routeTaken=true;pageTab('exam');});
+tabOral.addEventListener('click',()=>{routeTaken=true;pageTab('oral');});
 globalThis.trainer.cardHTML=trainerCardHTML;
 globalThis.trainer.arrived=()=>pageDataArrived();
 globalThis.trainer.statsHTML=trainerStatsHTML;
@@ -3632,11 +3713,31 @@ Promise.all([examAsk('exam_reading.json'), examAsk('exam_pool.json')]).then(ans 
   examAnswered = true;
   pageRouteApply();
   if(v.note) console.warn('экзамен: ' + v.note);
+  // ГЛАВНАЯ УЗНАЁТ О КНОПКЕ ЭКЗАМЕНА ТОГДА ЖЕ, КОГДА ВКЛАДКА. Ответ о листе
+  // приходит СВОИМ чередом, и к этой минуте человек уже смотрит на плитку:
+  // без перерисовки кнопка экзамена появилась бы только со следующим открытием.
+  if(!document.getElementById('home').hidden) homeRender();
   if(!document.getElementById('exam').hidden) examRender();
 });
 
 
 q.addEventListener('input',()=>render(q.value));
+
+// ПЕРВЫЙ ЭКРАН — ГЛАВНАЯ, И СТАВИТСЯ ОН ТЕМ ЖЕ `pageTab`, что и всякий другой
+// переход: второй способ открыть раздел разошёлся бы с первым молча (подвалы,
+// поиск и подсветка вкладки прячутся и зажигаются ровно в одном месте).
+//
+// ССЫЛКА ИЗ ПЕРЕПИСКИ СИЛЬНЕЕ ГЛАВНОЙ, И ЭТО ПРОВЕРЕНО ПРОГОНОМ, А НЕ ВЫВЕДЕНО.
+// Первая редакция ставила главную безусловно — и `?go=trainer` переставал
+// работать: `pageRouteApply()` зовётся ВЫШЕ, прямо в коде страницы («словарь и
+// тренажёр открываются сразу, не дожидаясь данных»), то есть ДО этой строки, и
+// главная перекрывала уже открытый раздел. Поймал свой же прибор
+// (`home_selftest.sh`, предмет 6): на чистой вершине ссылка открывала тренажёр,
+// на моей — нет.
+// Маршрут, который ЖДЁТ ответа службы (экзамен), главной не мешает: человек
+// видит её, пока лист в пути, а потом страница сама уйдёт в раздел или скажет
+// словами, что экзамена в этой версии нет.
+if(!routeDone&&!routeTaken) pageTab('home');
 </script>
 </body>
 </html>
