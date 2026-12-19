@@ -75,18 +75,20 @@ main{padding:0 14px 40px}
 .stem{color:var(--g)}
 .end{color:var(--p);font-weight:700}
 .none{color:var(--g);padding:18px 2px}
-/* РЯД ВКЛАДОК ПЕРЕНОСИТСЯ, А НЕ ВЫЛЕЗАЕТ (замер test-1 рендером, 16.12).
-   На 320 и 360 px четыре вкладки давали scrollWidth 370 при clientWidth 320:
-   «Экзамен» обрезана у правого края, и вся страница ездила вбок. Четвёртую
-   вкладку завёл заход 1 — трём хватало ~296 px, — значит это наш след, а не
-   чужое наследство. `flex-wrap` переносит ряд на узком экране и ничего не
-   меняет на широком: на 768 он по-прежнему в одну строку (это предмет клетки,
-   а не обещание). */
-.tabs{display:flex;flex-wrap:wrap;gap:8px;padding:8px 14px 0}
+/* РЯДА ВКЛАДОК БОЛЬШЕ НЕТ: правила `.tabs` и `.tab.on` сняты вместе с ним
+   (слова человека 19.12 — «вверху маленькие кнопки убрать»). Снято, а не
+   спрятано: вид, которого никто не увидит, завтра примут за живой.
+   ЗАМЕР, КОТОРЫЙ ЭТО КУПИЛ: пять вкладок на 320 px стояли в две строки
+   вплотную, и шестая кнопка — даже голая стрелка 44x34 — давала третью; шесть
+   замеров в README. Человек убрал причину, а не следствие.
+   `.tab` ОСТАЁТСЯ: этим классом набраны ярлычки объявлений внутри #exam
+   (`#exam .ad .tab`), а экзамен — эталон и правке не подлежит. */
 #routeNote{padding:6px 14px 0}
 .tab{border:1px solid var(--line);background:var(--bg);color:var(--g);
      border-radius:9px;padding:7px 14px;font-size:14px;cursor:pointer}
-.tab.on{color:var(--p);border-color:var(--p);font-weight:700}
+/* ВОЗВРАТ НА ГЛАВНУЮ — ОТДЕЛЬНОЙ СТРОКОЙ НАД РАЗДЕЛОМ, мерка у кнопки чужая
+   (`back`, та же, что у «← Все темы»): своей она не заводит. */
+#homeBack{padding:10px 14px 0}
 /* ЭКРАН ТЕМ: ПЛИТКА. Вид берётся у нынешней страницы — цвета те же
    переменные (`--p`, `--g`, `--line`), шрифт общий у body, скруглення и отступы
    как у вкладок и плашек урока. Своей палитры здесь нет ни одного значения.
@@ -95,6 +97,11 @@ main{padding:0 14px 40px}
    столбцы на 360 px резали бы правый край (так уже случилось с листом #532). */
 .tiles{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(152px,1fr));
        margin:14px 0 6px}
+/* ГЛАВНАЯ — ОДНА КОЛОНКА НА ЛЮБОЙ ШИРИНЕ (слова человека 19.12: «новые в одну
+   колонку одна под другой», без оговорок про ширину). Берём ту же `.tiles` и
+   меняем ТОЛЬКО число столбцов: зазор и поля остаются её числами, своих
+   размеров у главной нет. */
+.tiles.col{grid-template-columns:1fr}
 .tile{border:1px solid var(--line);border-radius:9px;padding:10px 11px;background:var(--bg);
       text-align:left;font:inherit;color:var(--d);cursor:pointer}
 .tile:hover{border-color:var(--p)}
@@ -105,6 +112,22 @@ main{padding:0 14px 40px}
 .back{border:1px solid var(--line);background:var(--bg);color:var(--p);
       border-radius:9px;padding:7px 12px;font-size:14px;cursor:pointer;margin:12px 0 2px}
 .card{padding:14px 2px}
+/* УСТНЫЙ ЭКЗАМЕН, ЧАСТЬ 1: вид в манере новой главной — колонка крупных целей.
+   Своих красок и своих размеров нет ни одного значения: вопрос набран цветом
+   заголовков (`--p`), ответ — цветом словарных статей (`--d`), строка о записи
+   — серым подсказок (`--g`); кнопки — те же `.deckgo` (главное действие),
+   `.share` (второстепенное) и `.tab` (три кнопки под вопросом).
+   `.orow` — только раскладка ряда кнопок; `margin:0` снимает их собственные
+   отступы, чтобы ряд не ехал вниз от каждой кнопки. */
+.oq{font-size:19px;line-height:1.35;color:var(--p);font-weight:700;margin:10px 2px 2px}
+.oa{font-size:17px;line-height:1.35;color:var(--d);margin:10px 2px 1px}
+.osay{font-size:13px;color:var(--g);margin:6px 2px 0;word-break:break-all}
+.orow{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 2px}
+.orow button{margin:0}
+/* ВЫБРАННАЯ ПАРА ВИДНА НЕ ТОЛЬКО ГАЛОЧКОЙ: рамка цветом заголовков — чтобы на
+   солнце и мелким шрифтом выбор читался с одного взгляда. */
+.tile.on{border-color:var(--p);box-shadow:inset 0 0 0 1px var(--p)}
+.tile .ok{color:var(--good);font-size:12px;margin-top:4px;display:block}
 /* КОЛОДА (заход 2): вид взят у нынешней карточки тренажёра — своей палитры и
    своих размеров колода не заводит, иначе одна и та же вещь выглядела бы в двух
    местах по-разному. Стрелок и подсветки здесь нет нарочно (заход 3). */
@@ -496,22 +519,28 @@ footer{color:var(--g);font-size:12px;padding:14px;border-top:1px solid var(--lin
        перечислено снятое. Здесь его нет нарочно: страница уезжает к человеку,
        записки остаются в репозитории.
        Цвет оставлен: оттенок — это вид, а не утверждение. -->
-  <div class="hint">Нажмите на слово или плашку — перейдёте к разделу целиком.
+  <!-- ПОДСКАЗКА ЖИВЁТ ТАМ ЖЕ, ГДЕ ТО, О ЧЁМ ОНА ГОВОРИТ (находка test-1 на
+       живом, 19.12): эта строка — про слова, плашки и цифру, то есть ПРО
+       СЛОВАРЬ, а висела она на всех экранах, включая главную, где ни слов, ни
+       плашек, ни цифр нет. Это не вкус, а неверный текст: человек читает
+       указание, которому на этом экране нечему подчиняться.
+       Правило одно и стоит в `pageTab`, рядом с полем поиска: подсказка словаря
+       видна ровно там, где виден поиск. -->
+  <div id="hintDict" class="hint">Нажмите на слово или плашку — перейдёте к разделу целиком.
   Цифра показывает раздел чисел.</div>
+  <!-- У ГЛАВНОЙ СВОЯ СТРОКА, И ОНА ГОВОРИТ, ЧТО ЭТО ЗА ЭКРАН. Пустое место
+       честнее чужой подсказки, но своё слово честнее пустого: человек, открывший
+       словарик впервые, видит пять кнопок и не обязан угадывать, что это. -->
+  <div id="hintHome" class="hint" hidden>Выберите раздел: слова по урокам, темы с
+  карточками, тренажёр и экзамены.</div>
 </header>
-<div class="tabs">
-  <button id="tabDict" class="tab">Словарь</button>
-  <button id="tabTopics" class="tab">Темы</button>
-  <button id="tabTrainer" class="tab">Тренажёр</button>
-  <!-- ЛИСТА НЕТ -> ВКЛАДКИ НЕТ, и это отдельная ветка в коде, а не случайная
-       пустота: пустой экзамен не рисуем (условие наряда). Кнопка прячется до
-       того, как лист доехал и разобрался. -->
-  <button id="tabExam" class="tab" hidden>Экзамен</button>
-  <!-- УСТНЫЙ ЭКЗАМЕН Ч1 — ПОКА ЗАГЛУШКА, И ОНА ГОВОРИТ ОБ ЭТОМ СЛОВАМИ.
-       Содержимое приедет вторым нарядом; кнопка заведена сейчас, чтобы человек
-       видел, что раздел есть и собирается, а не гадал, куда он делся. -->
-  <button id="tabOral" class="tab">Устный экзамен ч1</button>
-</div>
+<!-- ВЕРХНЕГО РЯДА ВКЛАДОК БОЛЬШЕ НЕТ (слова человека 19.12: «вверху маленькие
+     кнопки убрать, новые в одну колонку одна под другой»). Переход между
+     разделами идёт через главную, а назад — этой кнопкой, и она теперь
+     ЕДИНСТВЕННАЯ дорога назад, а не удобство: поэтому стоит вне разделов, одна
+     на всех, и видна в каждом из них без исключения.
+     Класс `back` — тот же, что у «← Все темы»: своей мерки кнопка не заводит. -->
+<div id="homeBack" hidden><button id="tabHome" class="back" type="button">← Главная</button></div>
 <!-- СТРОКА О МАРШРУТЕ: сюда страница говорит СЛОВАМИ, когда ссылка из
      переписки ведёт в раздел, которого в этой версии нет, — скрытый экзамен
      или номер урока не этой выкладки. Молча открыть не тот раздел (или не
@@ -523,7 +552,7 @@ footer{color:var(--g);font-size:12px;padding:14px;border-top:1px solid var(--lin
      ПЛИТКА НАПОЛНЯЕТСЯ КОДОМ, А НЕ РАЗМЕТКОЙ: кнопка экзамена живёт по тому же
      правилу, что и его вкладка («листа нет -> кнопки нет»), и второй носитель
      этого правила разошёлся бы с первым молча. -->
-<main id="home"><div id="homeBox" class="tiles"></div></main>
+<main id="home"><div id="homeBox" class="tiles col"></div></main>
 <main id="dict" hidden><div id="out"></div></main>
 <main id="topics" hidden><div id="topicsBox"></div><div id="deckGhosts"></div></main>
 <main id="trainer" hidden><div id="trainerBox"></div></main>
@@ -550,13 +579,12 @@ const out=document.getElementById('out'), q=document.getElementById('q'),
       foot=document.getElementById('foot'),
       topicsBox=document.getElementById('topicsBox'),
       topicsFoot=document.getElementById('topicsFoot'),
-      tabTopics=document.getElementById('tabTopics'),
       trainerBox=document.getElementById('trainerBox'),
       trainerFoot=document.getElementById('trainerFoot'),
-      tabDict=document.getElementById('tabDict'),
-      tabTrainer=document.getElementById('tabTrainer'),
-      tabExam=document.getElementById('tabExam'),
-      tabOral=document.getElementById('tabOral'),
+      tabHome=document.getElementById('tabHome'),
+      homeBack=document.getElementById('homeBack'),
+      hintDict=document.getElementById('hintDict'),
+      hintHome=document.getElementById('hintHome'),
       homeBox=document.getElementById('homeBox'),
       oralBox=document.getElementById('oralBox'),
       examBox=document.getElementById('examBox'),
@@ -2427,15 +2455,18 @@ function pageTab(name){
   document.getElementById('exam').hidden=name!=='exam';
   document.getElementById('oral').hidden=name!=='oral';
   q.hidden=name!=='dict';
+  // ПОДСКАЗКА СЛОВАРЯ УХОДИТ ВМЕСТЕ С ПОИСКОМ — одной строкой и в одном месте.
+  hintDict.hidden=name!=='dict';
+  hintHome.hidden=name!=='home';
   foot.hidden=name!=='dict';
   topicsFoot.hidden=name!=='topics';
   trainerFoot.hidden=name!=='trainer';
   examFoot.hidden=name!=='exam';
-  tabDict.className=name==='dict'?'tab on':'tab';
-  tabTopics.className=name==='topics'?'tab on':'tab';
-  tabTrainer.className=name==='trainer'?'tab on':'tab';
-  tabExam.className=name==='exam'?'tab on':'tab';
-  tabOral.className=name==='oral'?'tab on':'tab';
+  // КНОПКА ВОЗВРАТА ЕСТЬ ВЕЗДЕ, КРОМЕ ГЛАВНОЙ, и решается это ЗДЕСЬ же, где
+  // прячутся разделы: второе место, где кнопка появляется и исчезает, разошлось
+  // бы с первым молча. Подсветки «вы здесь» больше нет и не нужно: на экране
+  // виден ровно один раздел, а имя его стоит в заголовке самого раздела.
+  homeBack.hidden=name==='home';
   // ЭКРАН ТЕМ РИСУЕТСЯ НА КАЖДОМ ОТКРЫТИИ, а не однажды: словарь приезжает
   // обещанием, и плитка, нарисованная до его приезда, осталась бы словами
   // «ещё не загрузился» навсегда.
@@ -2458,10 +2489,10 @@ const HOME_TILES=[
   {tab:'oral',    name:'Устный экзамен ч1', what:'собирается'}];
 function homeRender(){
   // КНОПКА ЭКЗАМЕНА ЖИВЁТ ПО ПРАВИЛУ ЕГО ВКЛАДКИ, а не по своему: «листа нет ->
-  // кнопки нет». Правило читается у самой вкладки (`tabExam.hidden`), чтобы
-  // носитель остался один; потому и перерисовываем главную, когда ответ о листе
-  // приходит при открытой главной.
-  const sections=HOME_TILES.filter(t=>t.tab!=='exam'||!tabExam.hidden);
+  // кнопки нет». Знание это жило в `hidden` вкладки экзамена; вкладок больше
+  // нет, и носителем стала переменная `examOffered` — ОДНА на страницу: её
+  // читают и главная, и ссылка из переписки.
+  const sections=HOME_TILES.filter(t=>t.tab!=='exam'||examOffered);
   homeBox.innerHTML=sections.map(t=>
     '<button class="tile" type="button" data-go="'+t.tab+'">'
     +'<span class="gr">'+esc(t.name)+'</span>'
@@ -2476,13 +2507,266 @@ homeBox.addEventListener('click',ev=>{
   routeTaken=true;
   pageTab(t.getAttribute('data-go'));
 });
-// ЗАГЛУШКА ГОВОРИТ СЛОВАМИ, ЧТО РАЗДЕЛ СОБИРАЕТСЯ, и не притворяется пустым
-// экраном: пустота читается как поломка (наш же случай с экзаменом до листа).
-function oralRender(){
-  oralBox.innerHTML='<div class="card"><div class="none">'
-    +'Устный экзамен, часть 1 — собирается. Задания появятся здесь, когда будут готовы.'
-    +'</div></div>';
+// УСТНЫЙ ЭКЗАМЕН, ЧАСТЬ 1 — ЭКРАН (наряд pm 19.12).
+//
+// ЧТО ЗДЕСЬ ЕСТЬ: выбор ПАРЫ голосов, пуск, вопрос текстом и вслух, подсказка
+// (перевод вопроса), ответ (греческий текст и его запись), следующий вопрос,
+// конец после восьмого. Содержание — из носителя `oral_exam.json`, записи — из
+// `voice/`, имена записей — ИЗ САМОГО НОСИТЕЛЯ (поля `audio_q`/`audio_a`, где
+// `{voice}` заменяется голосом набора).
+//
+// ПЕРЕЧНЯ НАБОРОВ ЗДЕСЬ НЕТ НИ ОДНОГО (слово pm): голоса записаны ПАРАМИ, и
+// единственное место, где пары названы, — `voice/voice_sets.txt` рядом с
+// записями. Страница читает его, а не знает наизусть: второй перечень разошёлся
+// бы с первым молча, и человек услышал бы два женских голоса в «паре».
+//
+// ПОЧЕМУ ВАРИАНТ ВЫПАДАЕТ СЛУЧАЙНО, А НЕ ВЫБИРАЕТСЯ (решение моё, названо pm):
+// десять вариантов отличаются только последними двумя парами — первые шесть
+// вопросов у них общие. Выбор из десяти на телефоне стоил бы десяти крупных
+// целей ради разницы в двух вопросах, а экзамен человек повторяет, а не
+// листает. Номер варианта НАЗВАН на экране, и «начать заново» даёт другой — так
+// человек может и сверить с бумагой, и получить новый.
+const ORAL_FILE='oral_exam.json', ORAL_SETS_FILE='voice/voice_sets.txt';
+const oralState={sheet:null, sets:null, note:'', setsNote:'', set:null,
+                 variant:0, k:0, hint:false, answer:false, started:false,
+                 done:false, say:'', file:''};
+let oralAudio=null;
+// РАЗБОР НАБОРОВ — ПО ИМЕНАМ ПОЛЕЙ, а не по порядку: строка «1 q=f a=m» читается
+// ключами `q=`/`a=`, и строка с лишним пробелом или переставленными половинами
+// не превратит вопрос в ответ молча.
+function oralParseSets(text){
+  const out=[];
+  String(text||'').split('\n').forEach(line=>{
+    const s=line.trim();
+    if(!s||s.charAt(0)==='#') return;
+    const parts=s.split(/\s+/);
+    const n=+parts[0];
+    let q='', a='';
+    parts.slice(1).forEach(p=>{
+      if(p.indexOf('q=')===0) q=p.slice(2);
+      if(p.indexOf('a=')===0) a=p.slice(2);
+    });
+    if(n&&q&&a) out.push({n:n, q:q, a:a});
+  });
+  return out;
 }
+// ИМЯ ГОЛОСА СЛОВАМИ — ИЗ ДАННЫХ НАБОРА, а не из второго перечня: кто
+// экзаменатор, решает голос ВОПРОСА.
+function oralVoiceWord(v){ return v==='f'?'женский':(v==='m'?'мужской':v); }
+function oralVoiceWordIns(v){ return v==='f'?'женским':(v==='m'?'мужским':v); }
+function oralSetTitle(s){ return 'Экзаменатор — '+oralVoiceWord(s.q)+' голос'; }
+function oralSetWhat(s){ return 'вопросы '+oralVoiceWordIns(s.q)+' голосом, ответы '
+  +oralVoiceWordIns(s.a)+'; записи этой пары'; }
+function oralVariants(){ return ((oralState.sheet||{})['варианты'])||[]; }
+function oralVariant(){ return oralVariants()[oralState.variant]||null; }
+function oralItems(){ return ((oralVariant()||{}).items)||[]; }
+function oralItem(){ return oralItems()[oralState.k]||null; }
+// ЗАПИСЬ ЗОВЁТСЯ ПО ИМЕНИ ИЗ НОСИТЕЛЯ, И СОСТОЯНИЕ У НЕЁ НАЗВАННОЕ.
+//
+// Немого щелчка быть не должно (условие наряда): «записи нет» — это слова и имя
+// файла, который спрашивали. Имя названо нарочно: по нему беда чинится — либо
+// записи правда нет, либо она лежит под другим именем, и тогда это видно не
+// человеку на слух, а сторожу выкладки (`oral_carrier_selftest.sh`), который
+// сверяет имена с правилом. Сама страница этих двух бед не различает и не
+// притворяется, что различает: своего правила имён у неё нет.
+function oralPlay(kind){
+  const it=oralItem(), set=oralState.set;
+  if(!it||!set) return;
+  const field=kind==='q'?it.audio_q:it.audio_a;
+  if(!field){
+    oralState.file=''; oralState.say='В задании не указано имя записи — спросить нечего.';
+    oralRender(); return;
+  }
+  const file='voice/'+String(field).replace('{voice}',kind==='q'?set.q:set.a);
+  oralState.file=file;
+  oralState.say='Звучит…';
+  if(oralAudio){ try{ oralAudio.pause(); }catch(e){} }
+  const a=new Audio(file);
+  oralAudio=a;
+  // ТРЕТИЙ ИСХОД: ЗАПРЕТ БРАУЗЕРА — НЕ «ЗАПИСИ НЕТ».
+  //
+  // `play()` отказывает двумя разными бедами: файла нет (тогда у элемента стоит
+  // `error`) и проигрывание запрещено без жеста человека (`NotAllowedError`, у
+  // элемента `error` пуст). Сказать «записи нет» о запрете значило бы послать
+  // человека ждать выкладки файла, который уже лежит рядом.
+  // ЧЕТВЁРТЫЙ ИСХОД, И КУПЛЕН ОН ЗАМЕРОМ: «ЗАПИСЬ ЕСТЬ, А БРАУЗЕР ЕЁ НЕ ИГРАЕТ».
+  //
+  // Прогон в chromium показал `DEMUXER_ERROR_NO_SUPPORTED_STREAMS` при честных
+  // 200 и `audio/mpeg`: сборка без проприетарных кодеков mp3 не декодирует
+  // вовсе. Сказать там «записи нет» значило бы послать человека ждать файла,
+  // который уже лежит рядом. Поэтому при отказе мы СПРАШИВАЕМ ПОКАЗ, есть ли
+  // файл, и только его ответ решает, что сказать.
+  const беда=(e)=>{ if(oralAudio!==a) return;
+    if(!a.error&&e&&e.name==='NotAllowedError'){
+      oralState.say='Браузер не дал проиграть запись сам — нажмите «озвучить» ещё раз.';
+      oralRender(); return;
+    }
+    oralState.say='Запись не пошла — выясняем, в чём дело…';
+    oralRender();
+    const нет=()=>{ if(oralAudio!==a) return;
+      oralState.say='Записи нет: '+file+' — её ещё не выложили.'; oralRender(); };
+    fetch(file).then(r=>{
+      if(oralAudio!==a) return;
+      if(!r.ok){ нет(); return; }
+      oralState.say='Запись есть, но этот браузер её не проигрывает ('+file+').';
+      oralRender();
+    }).catch(нет); };
+  a.addEventListener('error',()=>беда(null));
+  a.addEventListener('ended',()=>{ if(oralAudio===a){ oralState.say=''; oralRender(); } });
+  const p=a.play();
+  if(p&&p.catch) p.catch(беда);
+  oralRender();
+}
+function oralStart(){
+  const vs=oralVariants();
+  if(!vs.length||!oralState.set) return;
+  // ДРУГОЙ ВАРИАНТ ПРИ ПОВТОРЕ: «начать заново» с тем же номером читалось бы как
+  // поломка выбора. Если вариант один — остаётся он, и это не беда.
+  let i=Math.floor(Math.random()*vs.length);
+  if(vs.length>1&&i===oralState.variant) i=(i+1)%vs.length;
+  oralState.variant=i; oralState.k=0; oralState.hint=false; oralState.answer=false;
+  oralState.started=true; oralState.done=false; oralState.say=''; oralState.file='';
+  oralRender();
+}
+function oralNext(){
+  if(!oralState.started||oralState.done) return;
+  if(oralState.k+1>=oralItems().length){ oralState.done=true; }
+  else { oralState.k++; }
+  oralState.hint=false; oralState.answer=false; oralState.say=''; oralState.file='';
+  if(oralAudio){ try{ oralAudio.pause(); }catch(e){} oralAudio=null; }
+  oralRender();
+}
+function oralPick(n){
+  const s=(oralState.sets||[]).filter(x=>x.n===n)[0];
+  if(!s) return;
+  oralState.set=s; oralRender();
+}
+// ВИД — В МАНЕРЕ НОВОЙ ГЛАВНОЙ: колонка крупных целей, те же `.tile` и
+// `.deckgo`, те же краски переменными. Своей палитры и своих размеров экран не
+// заводит ни одного значения. Дорога назад — общая кнопка «← Главная», она
+// стоит вне разделов и видна здесь, как в остальных.
+function oralCardHTML(){
+  if(oralState.note) return '<div class="none">'+esc(oralState.note)+'</div>';
+  if(!oralState.sheet) return '<div class="none">Задания устного экзамена ещё не '
+    +'приехали — как приедут, они появятся здесь сами.</div>';
+  const sets=oralState.sets||[];
+  if(!sets.length) return '<div class="none">'+esc(oralState.setsNote
+    ||'Наборы голосов не прочитались — выбрать пару не из чего.')+'</div>';
+  if(!oralState.started){
+    const tiles=sets.map(s=>'<button class="tile'
+      +(oralState.set&&oralState.set.n===s.n?' on':'')+'" type="button" data-oral="set'+s.n+'">'
+      +'<span class="gr">'+esc(oralSetTitle(s))+'</span>'
+      +'<span class="ru2">'+esc(oralSetWhat(s))+'</span>'
+      +(oralState.set&&oralState.set.n===s.n?'<span class="cnt ok">✓ выбран</span>':'')
+      +'</button>').join('');
+    return '<div class="les"><b>Устный экзамен, часть 1</b><span>'
+      +esc(((oralState.sheet||{})['источник'])||'Знакомство')+'</span></div>'
+      +'<div class="tiles col">'+tiles+'</div>'
+      +(oralState.set
+        ?'<button class="deckgo" type="button" data-oral="start">Начать экзамен</button>'
+        :'<div class="hint">Выберите пару голосов — тогда можно начинать.</div>');
+  }
+  const items=oralItems(), it=oralItem(), v=oralVariant()||{};
+  const шапка='<div class="les"><b>'+(oralState.done
+      ?('Вариант '+esc(String(v.n))+' пройден')
+      :('Вопрос '+(oralState.k+1)+' из '+items.length))
+    +'</b><span>Вариант '+esc(String(v.n))+' из '+oralVariants().length+' · '
+    +esc(oralSetTitle(oralState.set))+'</span></div>';
+  if(oralState.done){
+    // КОНЕЦ СКАЗАН СЛОВАМИ, А НЕ ПУСТЫМ ЭКРАНОМ (условие наряда): «следующий»
+    // после восьмого не уводит в пустоту, а приводит сюда.
+    return шапка+'<div class="card">Вопросы кончились: пройдено '+items.length
+      +' из '+items.length+'. Это весь вариант.</div>'
+      +'<div class="orow"><button class="deckgo" type="button" data-oral="start">'
+      +'Начать заново — другой вариант</button></div>';
+  }
+  if(!it) return шапка+'<div class="none">В этом варианте нет вопросов.</div>';
+  const say=oralState.say?('<div class="osay">'+esc(oralState.say)+'</div>'):'';
+  // ПОДСКАЗКА НАЗВАНА СЛОВОМ, А НЕ ПРОСТО СЕРЫМ ТЕКСТОМ: на экране после
+  // «ответа» серых строк становится две (перевод вопроса и перевод ответа), и
+  // без подписи человек читает их как одно.
+  const hint=oralState.hint?('<div class="hint">Перевод вопроса: '
+    +'<span class="hintru">'+esc(it.q_ru||'перевода нет')+'</span></div>'):'';
+  const answer=oralState.answer
+    ?('<div class="oa">'+esc(it.a_gr||'')+'</div>'
+      +'<div class="tr">'+esc(it.a_ru||'')+'</div>'
+      +'<div class="orow"><button class="share" type="button" data-oral="say-a">'
+      +'Озвучить ответ</button></div>')
+    :'';
+  return шапка
+    +'<div class="oq">'+esc(it.q_gr||'')+'</div>'
+    +'<div class="orow"><button class="deckgo" type="button" data-oral="say-q">'
+    +'Озвучить вопрос</button></div>'
+    +say+hint+answer
+    +'<div class="orow">'
+    +'<button class="tab" type="button" data-oral="hint">Подсказка</button>'
+    +'<button class="tab" type="button" data-oral="answer">Ответ</button>'
+    +'<button class="tab" type="button" data-oral="next">Следующий вопрос</button>'
+    +'</div>';
+}
+function oralRender(){ oralBox.innerHTML='<div class="card">'+oralCardHTML()+'</div>'; }
+// НАЖАТИЕ ЛОВИТСЯ НА ЭКРАНЕ, А НЕ ВЕШАЕТСЯ НА КАЖДУЮ КНОПКУ — так же, как у
+// главной и у экрана тем: перерисовка не оставляет мёртвых слушателей.
+oralBox.addEventListener('click',ev=>{
+  const b=ev.target&&ev.target.closest?ev.target.closest('[data-oral]'):null;
+  if(!b) return;
+  const act=b.getAttribute('data-oral');
+  if(act.indexOf('set')===0&&act!=='sets'){ oralPick(+act.slice(3)); return; }
+  if(act==='start'){ oralStart(); return; }
+  if(act==='say-q'){ oralPlay('q'); return; }
+  if(act==='say-a'){ oralPlay('a'); return; }
+  if(act==='hint'){ oralState.hint=true; oralRender(); return; }
+  if(act==='answer'){ oralState.answer=true; oralRender(); return; }
+  if(act==='next'){ oralNext(); return; }
+});
+// НОСИТЕЛЬ И НАБОРЫ СПРАШИВАЮТСЯ РЯДОМ СО СТРАНИЦЕЙ, КАК ЛИСТ ЭКЗАМЕНА, и
+// каждое «не приехало» НАЗВАНО словами: пустой экран читается как поломка.
+function oralAsk(){
+  fetch(ORAL_FILE).then(r=>{
+    if(!r.ok) throw new Error('ответ '+r.status);
+    return r.text();
+  }).then(t=>{
+    let d=null;
+    try{ d=JSON.parse(t); }catch(e){ d=null; }
+    if(!d||!(d['варианты']||[]).length){
+      oralState.note='Задания устного экзамена есть рядом со страницей, но НЕ '
+        +'РАЗОБРАЛИСЬ — это наша беда, а не ваша.';
+    } else { oralState.sheet=d; }
+  }).catch(()=>{
+    oralState.note='Заданий устного экзамена рядом со страницей нет — их ещё не '
+      +'выложили. Как выложат, они появятся здесь сами.';
+  }).then(()=>{
+    if(!document.getElementById('oral').hidden) oralRender();
+  });
+  fetch(ORAL_SETS_FILE).then(r=>{
+    if(!r.ok) throw new Error('ответ '+r.status);
+    return r.text();
+  }).then(t=>{
+    const s=oralParseSets(t);
+    if(!s.length) oralState.setsNote='Наборы голосов рядом с записями есть, но ни '
+      +'одного набора в них не прочиталось.';
+    else oralState.sets=s;
+  }).catch(()=>{
+    oralState.setsNote='Наборов голосов рядом с записями нет — выбрать пару не из '
+      +'чего, пока их не выложили.';
+  }).then(()=>{
+    if(!document.getElementById('oral').hidden) oralRender();
+  });
+}
+oralAsk();
+// НАРУЖУ ДЛЯ ПРИБОРА: состояние читается, кнопки жмутся теми же обработчиками,
+// что у человека. Второго носителя поведения здесь нет — только зеркало.
+globalThis.oralApi={
+  state:()=>({set:oralState.set?oralState.set.n:0,
+              voiceQ:oralState.set?oralState.set.q:'', voiceA:oralState.set?oralState.set.a:'',
+              variant:(oralVariant()||{}).n||0, variants:oralVariants().length,
+              k:oralState.k, всего:oralItems().length,
+              started:oralState.started, done:oralState.done,
+              hint:oralState.hint, answer:oralState.answer,
+              say:oralState.say, file:oralState.file,
+              note:oralState.note, setsNote:oralState.setsNote,
+              sets:(oralState.sets||[]).map(s=>s.n+':q='+s.q+',a='+s.a).join(' ')}),
+  cardHTML:oralCardHTML, render:oralRender, sets:oralParseSets};
 // ССЫЛКА ИЗ ПЕРЕПИСКИ — ВТОРАЯ ПОЛОВИНА ОДНОГО ПУТИ (наряд pm 15.12).
 //
 // Первая половина у бота: `t.me/<бот>?start=exam` он встречает карточкой
@@ -2614,6 +2898,10 @@ const pageRoute=(function(){
 // он мог открыть, пока словарь ещё в пути, и перебить его выбор — то же, что
 // подменить уже прочитанное.
 let routeDone=false, routeTaken=false, examAnswered=false;
+// ЕСТЬ ЛИ ЧЕЛОВЕКУ ЧТО ОТКРЫТЬ В ЭКЗАМЕНЕ — ОДИН НОСИТЕЛЬ НА СТРАНИЦУ. Прежде
+// им был `hidden` у вкладки экзамена; вкладок не стало, и знание переехало
+// сюда, а не размножилось по двум местам.
+let examOffered=false;
 function routeSay(text){ routeNote.textContent=text; routeNote.hidden=false; }
 function pageRouteApply(){
   if(routeDone||routeTaken||!pageRoute.tab) return;
@@ -2623,7 +2911,7 @@ function pageRouteApply(){
     // который в пути, — то же самое враньё, только в другую сторону.
     if(!examAnswered) return;
     routeDone=true;
-    if(tabExam.hidden){
+    if(!examOffered){
       routeSay('Экзамена в этой версии словарика пока нет — лист ещё не выложили. '+
                'Открыты «Словарь» и «Тренажёр».');
       return;
@@ -2740,11 +3028,7 @@ trainerBox.addEventListener('click',ev=>{
   const n=ev.target.closest&&ev.target.closest('[data-next]');
   if(n) trainerNext();
 });
-tabDict.addEventListener('click',()=>{routeTaken=true;pageTab('dict');});
-tabTopics.addEventListener('click',()=>{routeTaken=true;pageTab('topics');});
-tabTrainer.addEventListener('click',()=>{routeTaken=true;pageTab('trainer');});
-tabExam.addEventListener('click',()=>{routeTaken=true;pageTab('exam');});
-tabOral.addEventListener('click',()=>{routeTaken=true;pageTab('oral');});
+tabHome.addEventListener('click',()=>{routeTaken=true;pageTab('home');});
 globalThis.trainer.cardHTML=trainerCardHTML;
 globalThis.trainer.arrived=()=>pageDataArrived();
 globalThis.trainer.statsHTML=trainerStatsHTML;
@@ -3707,7 +3991,7 @@ Promise.all([examAsk('exam_reading.json'), examAsk('exam_pool.json')]).then(ans 
   // чтобы вкладку можно было открыть до первой сборки; `examStart` на каждом
   // открытии пробует собрать новый и подменяет его.
   if(!examState.sheet && v.learned) examState.sheet = v.learned;
-  tabExam.hidden = !v.tab;
+  examOffered = !!v.tab;
   // ОТВЕТ О ЛИСТЕ ПРИШЁЛ — теперь «вкладка скрыта» значит «экзамена нет», а не
   // «ещё не знаем», и ссылка в экзамен вправе решить свою судьбу.
   examAnswered = true;
