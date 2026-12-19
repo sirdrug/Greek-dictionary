@@ -2486,7 +2486,13 @@ const HOME_TILES=[
   {tab:'topics',  name:'Темы',              what:'разделы и колода карточек'},
   {tab:'trainer', name:'Тренажёр',          what:'выбрать перевод из четырёх'},
   {tab:'exam',    name:'Экзамен',           what:'лист A2: чтение'},
-  {tab:'oral',    name:'Устный экзамен ч1', what:'собирается'}];
+  // ПОДПИСЬ УСТНОГО СЧИТАЕТСЯ, А НЕ ВПИСАНА, И ДЕРЖИТСЯ ТЕМ ЖЕ ПРИЗНАКОМ, ЧТО
+  // САМ ЭКРАН (находка test-1 на живом 19.12: за кнопкой лежали десять
+  // вариантов и 320 записей, а подпись говорила «собирается» — человек читает
+  // это как «туда рано заходить»). Вписанное слово о состоянии живёт своей
+  // жизнью и расходится с делом молча; здесь оно выводится из носителя, и
+  // разойтись им негде.
+  {tab:'oral',    name:'Устный экзамен ч1', what:()=>oralTileWhat()}];
 function homeRender(){
   // КНОПКА ЭКЗАМЕНА ЖИВЁТ ПО ПРАВИЛУ ЕГО ВКЛАДКИ, а не по своему: «листа нет ->
   // кнопки нет». Знание это жило в `hidden` вкладки экзамена; вкладок больше
@@ -2496,7 +2502,7 @@ function homeRender(){
   homeBox.innerHTML=sections.map(t=>
     '<button class="tile" type="button" data-go="'+t.tab+'">'
     +'<span class="gr">'+esc(t.name)+'</span>'
-    +'<span class="ru2">'+esc(t.what)+'</span></button>').join('');
+    +'<span class="ru2">'+esc(typeof t.what==='function'?t.what():t.what)+'</span></button>').join('');
 }
 // НАЖАТИЕ ЛОВИТСЯ НА САМОЙ ПЛИТКЕ, А НЕ ВЕШАЕТСЯ НА КАЖДУЮ КНОПКУ — так же, как
 // у экрана тем (`topicsBox`): перерисовка плитки не оставляет мёртвых слушателей,
@@ -2531,6 +2537,10 @@ const oralState={sheet:null, sets:null, note:'', setsNote:'', set:null,
                  variant:0, k:0, hint:false, answer:false, started:false,
                  done:false, say:'', file:''};
 let oralAudio=null;
+// «ОТВЕТА ЕЩЁ НЕТ» И «ОТВЕТ: НЕ ВЫЛОЖЕНО» — РАЗНЫЕ СОСТОЯНИЯ, как у листа
+// экзамена: сказать «не выложили» о носителе, который в пути, — то же враньё,
+// только в другую сторону.
+let oralAnswered=false;
 // РАЗБОР НАБОРОВ — ПО ИМЕНАМ ПОЛЕЙ, а не по порядку: строка «1 q=f a=m» читается
 // ключами `q=`/`a=`, и строка с лишним пробелом или переставленными половинами
 // не превратит вопрос в ответ молча.
@@ -2558,6 +2568,17 @@ function oralSetTitle(s){ return 'Экзаменатор — '+oralVoiceWord(s.q
 function oralSetWhat(s){ return 'вопросы '+oralVoiceWordIns(s.q)+' голосом, ответы '
   +oralVoiceWordIns(s.a)+'; записи этой пары'; }
 function oralVariants(){ return ((oralState.sheet||{})['варианты'])||[]; }
+// ПОДПИСЬ ПЛИТКИ ГЛАВНОЙ — ТРИ СОСТОЯНИЯ, И ВСЕ ТРИ ЧЕСТНЫ: пока ответа о
+// носителе нет, мы не знаем, что обещать; носитель приехал — говорим, ЧТО там
+// (число вопросов берём из носителя, а не вписываем); не приехал — говорим о
+// состоянии. Так подпись и живость экрана держатся одним признаком.
+function oralTileWhat(){
+  if(!oralAnswered) return 'проверяем, приехали ли задания';
+  const vs=oralVariants();
+  if(!vs.length) return 'заданий ещё не выложили';
+  const n=((oralState.sheet||{})['вопросов в варианте'])||((vs[0]||{}).items||[]).length;
+  return 'диалог с экзаменатором, '+n+' вопросов с озвучкой';
+}
 function oralVariant(){ return oralVariants()[oralState.variant]||null; }
 function oralItems(){ return ((oralVariant()||{}).items)||[]; }
 function oralItem(){ return oralItems()[oralState.k]||null; }
@@ -2687,9 +2708,15 @@ function oralCardHTML(){
   // без подписи человек читает их как одно.
   const hint=oralState.hint?('<div class="hint">Перевод вопроса: '
     +'<span class="hintru">'+esc(it.q_ru||'перевода нет')+'</span></div>'):'';
+  // ОТКРЫТОЕ ЕСТЬ ТОЛЬКО ТОГДА, КОГДА ОТКРЫЛИ, И ЕГО НЕТ В РАЗМЕТКЕ ВОВСЕ, а не
+  // спрятано прозрачностью: спрятанное читается приборами как показанное, а
+  // перевод, подсмотренный до своего нажатия, обесценивает подсказку целиком.
+  //
+  // В ОТВЕТЕ — ГРЕЧЕСКИЙ ТЕКСТ И ЕГО ЗАПИСЬ, и ничего сверх (слова человека:
+  // «по нажатию на ответ — ответ»). Русский перевод ответа убран: он тут
+  // отвечает за человека раньше, чем тот попробует.
   const answer=oralState.answer
     ?('<div class="oa">'+esc(it.a_gr||'')+'</div>'
-      +'<div class="tr">'+esc(it.a_ru||'')+'</div>'
       +'<div class="orow"><button class="share" type="button" data-oral="say-a">'
       +'Озвучить ответ</button></div>')
     :'';
@@ -2736,7 +2763,12 @@ function oralAsk(){
     oralState.note='Заданий устного экзамена рядом со страницей нет — их ещё не '
       +'выложили. Как выложат, они появятся здесь сами.';
   }).then(()=>{
+    oralAnswered=true;
     if(!document.getElementById('oral').hidden) oralRender();
+    // ГЛАВНАЯ УЗНАЁТ О НОСИТЕЛЕ ТОГДА ЖЕ, КОГДА ЭКРАН: ответ приходит своим
+    // чередом, и к этой минуте человек уже смотрит на плитку — без перерисовки
+    // подпись осталась бы «проверяем» навсегда.
+    if(!document.getElementById('home').hidden) homeRender();
   });
   fetch(ORAL_SETS_FILE).then(r=>{
     if(!r.ok) throw new Error('ответ '+r.status);
