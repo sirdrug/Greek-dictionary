@@ -36,7 +36,19 @@
          два носителя одного цвета — они расходятся молча (так у нас уже было с
          меткой бумаги). Своей палитры заход не заводит ни одного значения. */
       --good:#2E7D32;--goodbg:#EAF5EA;--goodink:#1B5E20;
-      --bad:#C62828;--badbg:#FBEAEA;--badink:#B71C1C}
+      --bad:#C62828;--badbg:#FBEAEA;--badink:#B71C1C;
+      /* РАМКИ ЧУЖИХ ТЕМ — НЕБОЛЬШОЙ НАБОР, И ОН ЖЕ ЕДИНСТВЕННЫЙ (заказ человека
+         23.12: «карточки других пользователей подкрашивать… не заливкой, а
+         рамочкой»). Имя цвета НЕ прибито к человеку: цвет берётся по
+         устойчивому признаку автора (`from`), и перечня «кто какого цвета» в
+         коде нет — завтра появится третий, и такой перечень стал бы враньём.
+         КОНТРАСТ К БЕЛОМУ ЗАМЕРЕН, А НЕ ПОДОБРАН НА ГЛАЗ (порог для не-текста
+         по WCAG — 3,0; у нас уже был случай с подписью 2,83):
+             --own1 пудровый  3,67     --own3 лиловый  4,79
+             --own2 шалфей    4,34     --own4 охра     3,96
+         Наши `--green` (2,80) и `--orange` (2,99) в набор не взяты нарочно:
+         рамкой на белом они не дотягивают до порога. */
+      --own1:#B5737F;--own2:#5E8260;--own3:#7B6A9C;--own4:#A8762F}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--d);
      font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
@@ -105,6 +117,14 @@ main{padding:0 14px 40px}
 .tile{border:1px solid var(--line);border-radius:9px;padding:10px 11px;background:var(--bg);
       text-align:left;font:inherit;color:var(--d);cursor:pointer}
 .tile:hover{border-color:var(--p)}
+/* ЦВЕТ — ВТОРОЙ ПРИЗНАК, А НЕ ЕДИНСТВЕННЫЙ: метка словом («тема @lidardanova»)
+   у своих тем остаётся, и человек, который цвета не различает, не теряет
+   ничего. Кольцо внутрь (`inset`) вместо толстой рамки — чтобы плитка не
+   подросла на два пиксела и ряд не разъехался против соседних. */
+.tile.own1{border-color:var(--own1);box-shadow:inset 0 0 0 1px var(--own1)}
+.tile.own2{border-color:var(--own2);box-shadow:inset 0 0 0 1px var(--own2)}
+.tile.own3{border-color:var(--own3);box-shadow:inset 0 0 0 1px var(--own3)}
+.tile.own4{border-color:var(--own4);box-shadow:inset 0 0 0 1px var(--own4)}
 .tile .num{color:var(--g);font-size:12px}
 .tile .gr{color:var(--p);font-weight:700;display:block;margin:2px 0 1px}
 .tile .ru2{font-size:13.5px}
@@ -1659,7 +1679,10 @@ function topicTileHTML(t){
   // а слово читается и в чёрно-белом, и вслух. Чьё — если бот запомнил имя
   // приславшего; нет имени — просто «своя тема», выдумывать не из чего.
   if(S&&S.own){
-    return '<button class="tile" type="button" data-topic="'+t.i+'">'+
+    // Краска — ВТОРЫМ признаком к метке словом, и только если автор назван:
+    // темы без автора красить нечем, и это не беда, а состояние.
+    const ink=ownInks[ownInkKey(S)];
+    return '<button class="tile'+(ink?(' own'+ink):'')+'" type="button" data-topic="'+t.i+'">'+
       '<span class="num">'+esc(S.who?('тема '+S.who):'своя тема')+'</span>'+
       '<span class="gr">'+esc(ru||'без названия')+'</span>'+
       '<div class="cnt">слов: '+t.words+'</div></button>';
@@ -1682,8 +1705,63 @@ function topicTileHTML(t){
 }
 // ПУСТЫЕ ДАННЫЕ — ЭТО СЛОВА, А НЕ ПУСТАЯ СЕТКА. Пустая сетка читается как
 // «тем нет, и так задумано»; человеку нужно знать, что читать нечего и почему.
+// ЦВЕТ РАМКИ СВОЕЙ ТЕМЫ — ПО УСТОЙЧИВОМУ ПРИЗНАКУ АВТОРА (заказ человека
+// 23.12). Перечня «кто какого цвета» здесь нет и быть не может: людей заранее
+// не знает никто, а вписанный перечень стал бы враньём на третьем человеке.
+//
+// КАК ВЫБИРАЕТСЯ: число автора (`from`, а при его отсутствии — имя словами,
+// которым тема подписана) сворачивается в указатель набора. Один человек —
+// всегда один цвет, и от круга к кругу он не меняется: признак не меняется.
+//
+// СТОЛКНОВЕНИЕ НАЗВАНО И РАЗВЕДЕНО: цветов четыре, людей может быть больше, и
+// два разных автора могут свернуться в один цвет. Тогда человек перестал бы
+// их различать — ровно то, ради чего заказ. Поэтому при раскладке ВИДИМОГО
+// списка занятый цвет уступается: второй автор берёт следующий свободный.
+// Пока авторов не больше четырёх, у каждого свой; дальше цвета повторяются, и
+// различает людей метка СЛОВОМ, которая стоит рядом всегда.
+const OWN_INKS=4;
+function ownInkKey(S){
+  const n=+((S||{}).from||0);
+  if(n) return 'n'+n;
+  const w=String((S||{}).who||'').trim();
+  return w?('w'+w):'';
+}
+function ownInkOf(key){
+  let h=0;
+  for(let i=0;i<key.length;i++) h=(h*31+key.charCodeAt(i))>>>0;
+  return (h%OWN_INKS)+1;
+}
+// Раскладка на ОДИН показ: ключ автора -> номер краски. Считается один раз на
+// отрисовку списка, потому что уступка цвета зависит от того, кто ещё в списке.
+//
+// УСТУПАЕТ НОВИЧОК, А НЕ СТАРОЖИЛ — иначе цвет человека менялся бы от каждой
+// чужой присланной темы, и клетка это поймала (own4 -> own1 при появлении
+// пятого автора). Старшинство берётся из данных: номер темы бот выдаёт
+// возрастающим, значит САМАЯ РАННЯЯ тема автора и говорит, кто здесь давно.
+// При равенстве — по ключу, чтобы порядок был определён всегда.
+let ownInks={};
+function ownInksFor(list){
+  const first={};
+  (list||[]).forEach(t=>{
+    const S=t&&t.S;
+    if(!S||!S.own) return;
+    const key=ownInkKey(S);
+    if(!key) return;
+    const n=+S.n||0;
+    if(!(key in first)||n<first[key]) first[key]=n;
+  });
+  const keys=Object.keys(first).sort((a,b)=>(first[a]-first[b])||(a<b?-1:a>b?1:0));
+  const out={}, busy={};
+  keys.forEach(key=>{
+    let ink=ownInkOf(key);
+    for(let i=0;i<OWN_INKS&&busy[ink];i++) ink=(ink%OWN_INKS)+1;
+    out[key]=ink; busy[ink]=true;
+  });
+  return out;
+}
 function topicsHTML(secs){
   const list=topicList(secs);
+  ownInks=ownInksFor(list);
   if(!list.length) return '<div class="none">'+(((secs||[]).length)
     ? 'Разделы загружены, но уроков среди них нет — тем показать не из чего.'
     : 'Словарь ещё не прочитан — тем пока нет. Если страница открыта давно, '+
@@ -1755,7 +1833,11 @@ function ownAsk(){
 // ПРИЗНАК «СВОЯ» ЕДЕТ ПОЛЕМ `own`, а не угадывается по отсутствию номера:
 // угадывание разошлось бы с данными на первом же разделе без номера.
 function ownSection(t){
+  // `from` — ТОТ ЖЕ ПРИЗНАК АВТОРА, которым тема уже подписана словом: цвет
+  // рамки берётся от него, а не от второго носителя авторства. Номер не
+  // меняется, когда человек сменит ник, — потому цвет и не «прыгает».
   return {own:true, n:+((t||{}).n||0), title:'', title_ru:((t||{}).title||'').trim(),
+          from:+((t||{}).from||0),
           who:((t||{}).who||'').trim(), added:((t||{}).added||'').trim(),
           entries:(((t||{}).words)||[]).map(w=>({w:(w&&w.w)||'', tr:(w&&w.tr)||'',
                                                  ru:(w&&w.ru)||'', ours:[]}))};
@@ -1801,6 +1883,7 @@ topicsBox.addEventListener('click',ev=>{
   topicsRender();
 });
 globalThis.topics={list:topicList,words:topicWords,html:topicsHTML,one:topicOneHTML,
+  inks:()=>ownInks,inkKey:ownInkKey,own:ownSection,
   render:topicsRender,open:i=>{topicOpened=i;topicsRender();},
   // СКЛЕЙКА НАРУЖУ — ДЛЯ КЛЕТКИ: порядок «уроки, потом свои» прибор обязан
   // мерить у страницы, а не выводить из разметки своим разбором. Разбор
@@ -2533,7 +2616,7 @@ homeBox.addEventListener('click',ev=>{
 // листает. Номер варианта НАЗВАН на экране, и «начать заново» даёт другой — так
 // человек может и сверить с бумагой, и получить новый.
 const ORAL_FILE='oral_exam.json', ORAL_SETS_FILE='voice/voice_sets.txt';
-const oralState={sheet:null, sets:null, note:'', setsNote:'', set:null,
+const oralState={sheet:null, sets:null, names:null, note:'', setsNote:'', set:null,
                  variant:0, k:0, hint:false, answer:false, started:false,
                  done:false, say:'', file:''};
 let oralAudio=null;
@@ -2550,6 +2633,8 @@ function oralParseSets(text){
     const s=line.trim();
     if(!s||s.charAt(0)==='#') return;
     const parts=s.split(/\s+/);
+    // СТРОКИ ДВУХ ВИДОВ: набор начинается числом, имя голоса — словом `name`.
+    // Чужой вид строки пропускается молча здесь и читается ниже своим разбором.
     const n=+parts[0];
     let q='', a='';
     parts.slice(1).forEach(p=>{
@@ -2557,6 +2642,39 @@ function oralParseSets(text){
       if(p.indexOf('a=')===0) a=p.slice(2);
     });
     if(n&&q&&a) out.push({n:n, q:q, a:a});
+  });
+  return out;
+}
+// КАК ЗОВУТ ОТВЕЧАЮЩЕГО — ОТТУДА ЖЕ, ГДЕ НАЗВАНЫ ГОЛОСА.
+//
+// Находка человека 19.12: женский голос говорит «меня зовут Μαρία», а на экране
+// стоял `Με λένε [Δημήτρης]` — текст и звук про разных людей. Текст ответа в
+// носителе ОДИН на оба набора, а отвечает в них разный голос; значит имя —
+// свойство голоса, и подставляется оно, а не заводится вторая копия текста.
+function oralParseNames(text){
+  const out={};
+  String(text||'').split('\n').forEach(line=>{
+    const s=line.trim();
+    if(!s||s.charAt(0)==='#') return;
+    const parts=s.split(/\s+/);
+    if(parts[0]!=='name') return;
+    const p=String(parts[1]||'').split('=');
+    if(p.length===2&&p[0]&&p[1]) out[p[0]]=p[1];
+  });
+  return out;
+}
+// ПОДМЕНЯЕТСЯ РОВНО ИМЯ ОТВЕЧАЮЩЕГО, А НЕ ВСЯКОЕ ИМЯ В ТЕКСТЕ: в варианте 7
+// стоит `Τον καλό μου φίλο τον λένε [Νίκο]` — имя ДРУГА, и в записи оно звучит
+// одинаково у обоих голосов. Поэтому меняются только те имена, что названы в
+// `voice_sets.txt`, и ни одно другое.
+function oralAnswerText(text,voice){
+  const names=oralState.names||{};
+  const моё=names[voice];
+  if(!моё) return String(text||'');
+  let out=String(text||'');
+  Object.keys(names).forEach(v=>{
+    if(v===voice||!names[v]) return;
+    out=out.split(names[v]).join(моё);
   });
   return out;
 }
@@ -2692,7 +2810,10 @@ function oralCardHTML(){
       ?('Вариант '+esc(String(v.n))+' пройден')
       :('Вопрос '+(oralState.k+1)+' из '+items.length))
     +'</b><span>Вариант '+esc(String(v.n))+' из '+oralVariants().length+' · '
-    +esc(oralSetTitle(oralState.set))+'</span></div>';
+    // ШАПКА НАЗЫВАЕТ ОБА ГОЛОСА, а не одного экзаменатора: человек слышит в
+    // ответе второй голос и имя при нём, и подпись обязана с этим сходиться.
+    +esc(oralSetTitle(oralState.set))+', отвечает '
+    +esc(oralVoiceWord(oralState.set.a))+'</span></div>';
   if(oralState.done){
     // КОНЕЦ СКАЗАН СЛОВАМИ, А НЕ ПУСТЫМ ЭКРАНОМ (условие наряда): «следующий»
     // после восьмого не уводит в пустоту, а приводит сюда.
@@ -2716,7 +2837,7 @@ function oralCardHTML(){
   // «по нажатию на ответ — ответ»). Русский перевод ответа убран: он тут
   // отвечает за человека раньше, чем тот попробует.
   const answer=oralState.answer
-    ?('<div class="oa">'+esc(it.a_gr||'')+'</div>'
+    ?('<div class="oa">'+esc(oralAnswerText(it.a_gr,oralState.set.a))+'</div>'
       +'<div class="orow"><button class="share" type="button" data-oral="say-a">'
       +'Озвучить ответ</button></div>')
     :'';
@@ -2775,6 +2896,7 @@ function oralAsk(){
     return r.text();
   }).then(t=>{
     const s=oralParseSets(t);
+    oralState.names=oralParseNames(t);
     if(!s.length) oralState.setsNote='Наборы голосов рядом с записями есть, но ни '
       +'одного набора в них не прочиталось.';
     else oralState.sets=s;
@@ -2797,7 +2919,8 @@ globalThis.oralApi={
               hint:oralState.hint, answer:oralState.answer,
               say:oralState.say, file:oralState.file,
               note:oralState.note, setsNote:oralState.setsNote,
-              sets:(oralState.sets||[]).map(s=>s.n+':q='+s.q+',a='+s.a).join(' ')}),
+              sets:(oralState.sets||[]).map(s=>s.n+':q='+s.q+',a='+s.a).join(' '),
+              names:Object.keys(oralState.names||{}).map(v=>v+'='+oralState.names[v]).join(' ')}),
   cardHTML:oralCardHTML, render:oralRender, sets:oralParseSets};
 // ССЫЛКА ИЗ ПЕРЕПИСКИ — ВТОРАЯ ПОЛОВИНА ОДНОГО ПУТИ (наряд pm 15.12).
 //
